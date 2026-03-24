@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+from services.common.model import ModelMixin, dict_field, list_field
+
+
+@dataclass
+class ClaimRef(ModelMixin):
+    claim_id: str
+    text: str
+    status: str = "proposed"
+    confidence: float = 0.5
+    evidence_ids: list[str] = list_field()
+    opposing_evidence_ids: list[str] = list_field()
+    uncertainty_notes: str | None = None
+    formalizable: bool = False
+    causal_status: str = "not_applicable"
+
+
+@dataclass
+class RunState(ModelMixin):
+    run_id: str
+    user_query: str
+    project_id: str | None = None
+    subqueries: list[str] = list_field()
+    evidence_packet_ids: list[str] = list_field()
+    candidate_claims: list[ClaimRef] = list_field()
+    planner_notes: str | None = None
+    analyst_notes: str | None = None
+    critic_notes: str | None = None
+    causal_notes: str | None = None
+    formal_notes: str | None = None
+    execution_notes: str | None = None
+    archive_id: str | None = None
+    next_action: str | None = None
+    human_review_required: bool = False
+    errors: list[str] = list_field()
+    node_progress: list[str] = list_field()
+
+
+@dataclass
+class EvidencePacket(ModelMixin):
+    evidence_id: str
+    source_type: str
+    source_id: str
+    title: str
+    locator: dict[str, Any]
+    text: str
+    score: float
+    retrieval_mode: str
+    timestamp_ingested: str
+    metadata: dict[str, Any] = dict_field()
+
+
+@dataclass
+class ClaimRecord(ModelMixin):
+    claim_id: str
+    statement: str
+    status: str
+    confidence: float
+    domain: str = "general"
+    uncertainty_notes: str | None = None
+    formalizable: bool = False
+    causal_status: str = "not_applicable"
+    evidence_for: list[str] = list_field()
+    evidence_against: list[str] = list_field()
+    created_at: str = datetime.now(timezone.utc).isoformat()
+    updated_at: str = datetime.now(timezone.utc).isoformat()
+
+
+@dataclass
+class RunRequest(ModelMixin):
+    query: str
+    project_id: str | None = None
+
+
+@dataclass
+class IngestRequest(ModelMixin):
+    documents: list[dict[str, Any]]
