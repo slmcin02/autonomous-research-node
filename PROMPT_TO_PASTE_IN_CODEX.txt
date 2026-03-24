@@ -1,0 +1,61 @@
+Build the repository `autonomous-research-node` from scratch using the attached handoff pack.
+
+Read and obey these files in this exact order:
+1. `CODEX_START_HERE.md`
+2. `CODEX_MASTER_PROMPT.md`
+3. `docs/SYSTEM_ARCHITECTURE.md`
+4. `docs/INTERFACES_AND_SCHEMAS.md`
+5. `docs/MEMORY_CONSISTENCY_MODEL.md`
+6. `docs/IMPLEMENTATION_PHASES.md`
+7. `tasks_codex.json`
+
+Non-negotiable constraints:
+- Python 3.13
+- LangGraph orchestrator
+- LanceDB hybrid BM25 + vector + rerank
+- DuckDB analytics plane
+- Graphiti on FalkorDB/FalkorDBLite temporal graph plane
+- Mem0 scoped memory plane
+- DoWhy + EconML causal lane
+- Lean 4 verification lane
+- OpenEvolve baseline evolution lane
+- Langfuse observability
+- MCP tool interface support
+- Docker-bounded execution
+- Open Interpreter only as a bounded tool
+- No autonomous live trading
+- No collapsing of storage planes
+- No architecture changes unless recorded as an ADR
+
+Implementation rules:
+- Use typed Python and Pydantic v2
+- Keep external integrations behind service clients
+- Emit traces for every run
+- Preserve provenance fields on all evidence and claims
+- Add tests for every node and storage client
+- Make the system runnable on a GTX 1080 8GB baseline
+- Keep heavier model options behind config flags
+
+Execution plan:
+- Scaffold the full repo
+- Implement foundation first, then each lane in order
+- Commit working code for each milestone
+- Do not stop at partial scaffolding
+- Prefer simple, correct, production-usable implementations over speculative extras
+
+Deliverables required:
+- full repo structure
+- settings/config
+- storage clients
+- LangGraph graph
+- retrieval pipeline
+- graph layer
+- memory layer
+- analyst/critic/archivist nodes
+- causal node
+- formal verifier hooks
+- executor
+- evolution lane
+- API/CLI
+- tests/evals
+- docker-compose and local dev commands
