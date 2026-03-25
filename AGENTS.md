@@ -3,8 +3,15 @@
 ## Scope
 This file applies to the entire repository.
 
+## Python baseline policy
+- Primary baseline: **Python 3.13**
+- Project metadata requires Python `>=3.13`
+- Python 3.11 compatibility is not a maintained target in this wave
+- Python 3.14 may be evaluated in future waves after full validation
+
 ## Install commands
 - Base dev install:
+  - `python --version` (expect `3.13.x`)
   - `python -m pip install -e .[dev]`
 - Optional integration bundles:
   - `python -m pip install -e .[retrieval]`

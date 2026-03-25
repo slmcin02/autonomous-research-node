@@ -13,10 +13,20 @@ Baseline assumptions remain:
 - **Local worker baseline:** Qwen3-8B
 - **Tool execution default:** Docker-bounded executor
 - **Open Interpreter:** optional and bounded
+- **Python baseline:** 3.13 (3.13.x is the primary supported runtime)
+
+## Python version policy (wave update)
+
+- **Primary supported version:** Python **3.13**
+- **Project metadata:** `requires-python = ">=3.13"`
+- **CI default lanes:** Python **3.13**
+- **Python 3.11:** no longer a supported baseline in this wave
+- **Python 3.14 status:** dependency resolution currently looks viable in dry-run checks, but full repo validation is not complete yet (so 3.14 should remain non-baseline for now)
 
 ## Quickstart
 
 ```bash
+python --version  # should report 3.13.x
 python -m pip install -e .[dev]
 make ingest
 make validate-any
@@ -29,6 +39,7 @@ make dev
 ### Boot fallback mode (local-first, no external runtime required)
 
 ```bash
+python --version  # should report 3.13.x
 python -m pip install -e .[dev]
 make boot-fallback
 make diagnostics
@@ -38,6 +49,7 @@ make smoke-fallback
 ### Boot mixed mode (fallback + selected real services)
 
 ```bash
+python --version  # should report 3.13.x
 python -m pip install -e .[dev,retrieval,graph]
 make boot-mixed
 make diagnostics
@@ -47,6 +59,7 @@ make smoke-mixed
 ### Boot real mode (all enabled, external-backed where configured)
 
 ```bash
+python --version  # should report 3.13.x
 python -m pip install -e .[dev,retrieval,graph,memory,causal,observability]
 make boot-real
 make diagnostics
