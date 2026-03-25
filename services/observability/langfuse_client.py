@@ -10,6 +10,8 @@ class LangfuseClient:
     def __init__(self):
         cfg = get_settings()
         self.enabled = cfg.langfuse_enabled
+        self.mode = "real" if cfg.langfuse_enabled else "fallback"
+        self.backend = "langfuse" if cfg.langfuse_enabled else "noop"
         self.status = "disabled"
         self.last_error: str | None = None
         self._client = None
@@ -19,6 +21,8 @@ class LangfuseClient:
             if missing:
                 self.last_error = f"missing credentials: {', '.join(missing)}"
                 self.enabled = False
+                self.mode = "fallback"
+                self.backend = "noop"
                 self.status = "disabled_missing_credentials"
                 return
             try:
@@ -29,9 +33,13 @@ class LangfuseClient:
                     secret_key=os.getenv("LANGFUSE_SECRET_KEY"),
                     host=os.getenv("LANGFUSE_HOST"),
                 )
+                self.mode = "real"
+                self.backend = "langfuse"
                 self.status = "real_langfuse"
             except Exception as exc:
                 self.enabled = False
+                self.mode = "fallback"
+                self.backend = "noop"
                 self.last_error = str(exc)
                 self.status = "fallback_noop"
 

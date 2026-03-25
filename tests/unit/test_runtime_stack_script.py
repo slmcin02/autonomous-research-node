@@ -1,0 +1,46 @@
+from __future__ import annotations
+
+from scripts import runtime_stack
+
+
+def test_boot_mixed_runs_compose_then_validation(monkeypatch):
+    calls: list[list[str]] = []
+
+    def _fake_run(cmd, cwd=None, env=None):
+        calls.append(cmd)
+
+        class _P:
+            returncode = 0
+
+        return _P()
+
+    monkeypatch.setattr(runtime_stack.subprocess, "run", _fake_run)
+    rc = runtime_stack.cmd_boot("mixed", detach=True)
+    assert rc == 0
+    assert calls[0][:4] == ["docker", "compose", "--profile", "mixed"]
+    assert "up" in calls[0]
+    assert calls[1][-2:] == ["--expect", "any"]
+
+
+def test_smoke_real_uses_real_expectation(monkeypatch):
+    calls: list[list[str]] = []
+
+    def _fake_run(cmd, cwd=None, env=None):
+        calls.append(cmd)
+
+        class _P:
+            returncode = 0
+
+        return _P()
+
+    monkeypatch.setattr(runtime_stack.subprocess, "run", _fake_run)
+    rc = runtime_stack.cmd_smoke("real")
+    assert rc == 0
+    assert calls[0][-1] == "real"
+    assert calls[1][-1] == "scripts/smoke_test.py"
+
+
+def test_boot_fails_when_env_profile_missing(monkeypatch):
+    monkeypatch.setattr(runtime_stack.Path, "exists", lambda self: False)
+    rc = runtime_stack.cmd_boot("fallback")
+    assert rc == 2
