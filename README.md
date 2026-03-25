@@ -73,6 +73,12 @@ All runtime flags are now modeled in `services/config.py` and surfaced through d
 - `ARN_LANGFUSE_ENABLED`
 - `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`
 
+### Validate-real expectations
+- `ARN_VALIDATE_REAL_REQUIRE_RETRIEVAL`
+- `ARN_VALIDATE_REAL_REQUIRE_GRAPH`
+- `ARN_VALIDATE_REAL_REQUIRE_MEM0`
+- `ARN_VALIDATE_REAL_REQUIRE_LANGFUSE`
+
 ## How to run in fallback mode
 
 ```bash
@@ -80,6 +86,16 @@ python -m pip install -e .[dev]
 set -a; source env/fallback.env; set +a
 make ingest
 make validate-fallback
+make dev
+```
+
+## How to run in mixed mode
+
+```bash
+python -m pip install -e .[dev,retrieval,graph]
+set -a; source env/mixed.env; set +a
+make ingest
+python scripts/validate_integrations.py --expect any
 make dev
 ```
 
@@ -105,6 +121,8 @@ make validate-real
 python scripts/validate_integrations.py --expect any
 ```
 
+`--expect real` uses configurable plane requirements from `ARN_VALIDATE_REAL_REQUIRE_*` so strictness can be tuned while keeping checks explicit.
+
 ## Bootstrap profiles
 
 ```bash
@@ -124,7 +142,7 @@ Env profiles:
 - PR/main CI: `.github/workflows/ci.yml`
   - install dev deps
   - `ruff check`
-  - `pytest -q`
+  - `pytest -q tests/unit tests/e2e`
   - fallback validation (`python scripts/validate_integrations.py --expect fallback`)
 - Manual real integration validation: `.github/workflows/validate-real.yml`
   - `workflow_dispatch`
@@ -151,4 +169,3 @@ Env profiles:
 | Memory plane | `Mem0Adapter` with strict startup option | `FallbackMemoryAdapter` | Mem0 backend/config and credentials |
 | Causal lane | DoWhy + EconML when available | statistical fallback estimators + diagnostics | heavy causal dependencies |
 | Observability | Langfuse tracing with explicit credential validation | disabled/no-op | Langfuse host + keys |
-

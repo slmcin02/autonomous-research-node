@@ -7,7 +7,7 @@ from services.storage.mem0_client import Mem0Client
 def test_config_plane_diagnostics_contains_all_planes(monkeypatch):
     monkeypatch.setenv("ARN_LANGFUSE_ENABLED", "false")
     diag = get_settings().plane_diagnostics()
-    assert set(diag.keys()) == {"retrieval", "graph", "memory", "observability"}
+    assert set(diag.keys()) == {"retrieval", "graph", "memory", "observability", "validate_real"}
 
 
 def test_graph_backend_validation_rejects_invalid_value(monkeypatch):
@@ -46,3 +46,17 @@ def test_langfuse_missing_creds_is_explicit(monkeypatch):
     client = LangfuseClient()
     assert not client.enabled
     assert client.status == "disabled_missing_credentials"
+
+
+def test_validate_real_expectations_respects_required_planes(monkeypatch):
+    monkeypatch.setenv("ARN_VALIDATE_REAL_REQUIRE_RETRIEVAL", "true")
+    monkeypatch.setenv("ARN_VALIDATE_REAL_REQUIRE_GRAPH", "true")
+    monkeypatch.setenv("ARN_VALIDATE_REAL_REQUIRE_MEM0", "false")
+    monkeypatch.setenv("ARN_VALIDATE_REAL_REQUIRE_LANGFUSE", "false")
+    settings = get_settings()
+    ok, msg = settings.validate_real_expectations({"retrieval": "real", "graph": "fallback"})
+    assert not ok
+    assert "graph" in msg
+
+    ok2, _ = settings.validate_real_expectations({"retrieval": "real", "graph": "real"})
+    assert ok2

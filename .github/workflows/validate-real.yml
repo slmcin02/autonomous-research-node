@@ -22,6 +22,10 @@ jobs:
           ARN_MEM0_ENABLED: 'true'
           ARN_MEM0_STRICT_STARTUP: 'true'
           ARN_LANGFUSE_ENABLED: 'true'
+          ARN_VALIDATE_REAL_REQUIRE_RETRIEVAL: 'true'
+          ARN_VALIDATE_REAL_REQUIRE_GRAPH: 'true'
+          ARN_VALIDATE_REAL_REQUIRE_MEM0: 'true'
+          ARN_VALIDATE_REAL_REQUIRE_LANGFUSE: 'true'
           ARN_GRAPH_PATH: ${{ secrets.ARN_GRAPH_PATH }}
           ARN_MEM0_CONFIG_JSON: ${{ secrets.ARN_MEM0_CONFIG_JSON }}
           LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}

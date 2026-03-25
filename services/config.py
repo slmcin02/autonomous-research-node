@@ -52,6 +52,12 @@ class Settings:
     # Observability settings
     langfuse_enabled: bool
 
+    # Validation expectations
+    validate_real_requires_langfuse: bool
+    validate_real_requires_mem0: bool
+    validate_real_requires_graph: bool
+    validate_real_requires_retrieval: bool
+
     @classmethod
     def from_env(cls) -> "Settings":
         return cls(
@@ -84,6 +90,10 @@ class Settings:
             mem0_project=os.getenv("ARN_MEM0_PROJECT", "autonomous-research-node"),
             mem0_user_id=os.getenv("ARN_MEM0_USER_ID", "default"),
             langfuse_enabled=_as_bool(os.getenv("ARN_LANGFUSE_ENABLED"), False),
+            validate_real_requires_langfuse=_as_bool(os.getenv("ARN_VALIDATE_REAL_REQUIRE_LANGFUSE"), True),
+            validate_real_requires_mem0=_as_bool(os.getenv("ARN_VALIDATE_REAL_REQUIRE_MEM0"), True),
+            validate_real_requires_graph=_as_bool(os.getenv("ARN_VALIDATE_REAL_REQUIRE_GRAPH"), True),
+            validate_real_requires_retrieval=_as_bool(os.getenv("ARN_VALIDATE_REAL_REQUIRE_RETRIEVAL"), True),
         )
 
     def validate_graph_backend_selection(self) -> tuple[bool, str]:
@@ -140,6 +150,22 @@ class Settings:
             return False, f"ARN_LANGFUSE_ENABLED=true but missing {', '.join(missing)}"
         return True, "ok"
 
+    def validate_real_expectations(self, plane_modes: dict[str, str]) -> tuple[bool, str]:
+        required_real_planes: list[str] = []
+        if self.validate_real_requires_retrieval:
+            required_real_planes.append("retrieval")
+        if self.validate_real_requires_graph:
+            required_real_planes.append("graph")
+        if self.validate_real_requires_mem0:
+            required_real_planes.append("memory")
+        if self.validate_real_requires_langfuse:
+            required_real_planes.append("observability")
+
+        missing = [plane for plane in required_real_planes if plane_modes.get(plane) != "real"]
+        if missing:
+            return False, f"validate-real requires real mode for: {', '.join(missing)}"
+        return True, "ok"
+
     def plane_diagnostics(self) -> dict[str, dict[str, str | bool]]:
         graph_ok, graph_message = self.validate_graph_backend_selection()
         graphiti_ok, graphiti_message = self.validate_graphiti_runtime_contract()
@@ -168,6 +194,17 @@ class Settings:
                 "enabled": self.langfuse_enabled,
                 "status": "ok" if obs_ok else "invalid_config",
                 "detail": obs_message,
+            },
+            "validate_real": {
+                "enabled": True,
+                "status": "ok",
+                "detail": (
+                    "requirements="
+                    f"retrieval:{self.validate_real_requires_retrieval},"
+                    f"graph:{self.validate_real_requires_graph},"
+                    f"memory:{self.validate_real_requires_mem0},"
+                    f"observability:{self.validate_real_requires_langfuse}"
+                ),
             },
         }
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
+from services.causal import dowhy_runner, econml_runner
 from services.config import get_settings
 from services.storage.graphiti_client import GraphitiClient
 from services.storage.lancedb_store import LanceDBStore
@@ -54,8 +55,31 @@ def main() -> int:
         modes["memory"] = "error"
         statuses["memory"] = "startup_error"
 
+    try:
+        ate = dowhy_runner.estimate_effect("treatment", "outcome")
+        hte = econml_runner.estimate_heterogeneous_effect()
+        modes["causal"] = "real" if ate.get("mode") == "real" and hte.get("mode") == "real" else "fallback"
+        statuses["causal"] = f"ok_{modes['causal']}"
+        checks["causal_diagnostics"] = (
+            bool(ate.get("diagnostics")) and bool(hte.get("diagnostics")),
+            "ok" if ate.get("diagnostics") and hte.get("diagnostics") else "causal diagnostics missing",
+        )
+    except Exception as exc:
+        errors.append(f"causal startup failed: {exc}")
+        modes["causal"] = "error"
+        statuses["causal"] = "startup_error"
+
+    modes["observability"] = "real" if cfg.langfuse_enabled else "fallback"
+    statuses["observability"] = "enabled" if cfg.langfuse_enabled else "disabled"
+
     invalid_checks = {name: msg for name, (ok, msg) in checks.items() if not ok}
     errors.extend([f"config:{name}:{msg}" for name, msg in invalid_checks.items()])
+
+    if args.expect == "real":
+        ok, msg = cfg.validate_real_expectations(modes)
+        checks["validate_real_expectations"] = (ok, msg)
+        if not ok:
+            errors.append(f"config:validate_real_expectations:{msg}")
 
     payload = {
         "modes": modes,
@@ -69,7 +93,8 @@ def main() -> int:
         return 1
     if args.expect == "any":
         return 0
-    if args.expect == "real" and all(mode == "real" for mode in modes.values()):
+    required_real_planes = {"retrieval", "graph", "memory", "observability"}
+    if args.expect == "real" and all(mode == "real" for plane, mode in modes.items() if plane in required_real_planes):
         return 0
     if args.expect == "fallback" and all(mode == "fallback" for mode in modes.values()):
         return 0
