@@ -20,8 +20,10 @@ Baseline assumptions remain:
 - **Primary supported version:** Python **3.13**
 - **Project metadata:** `requires-python = ">=3.13"`
 - **CI default lanes:** Python **3.13**
+- **Python 3.14 lane:** non-blocking **audit/experimental** lane in CI (`python314-audit` job)
 - **Python 3.11:** no longer a supported baseline in this wave
-- **Python 3.14 status:** dependency resolution currently looks viable in dry-run checks, but full repo validation is not complete yet (so 3.14 should remain non-baseline for now)
+- **Python 3.14 status:** audit-only until lint + full tests + fallback validation and dependency classification report all pass without blockers/uncertainties.
+- **Contributor recommendation:** develop and validate on Python **3.13.x**; treat Python **3.14** results as promotion-readiness telemetry only.
 
 ## Quickstart
 
@@ -143,6 +145,7 @@ make smoke-http-real
 ## CI/CD
 
 - PR/main CI: `.github/workflows/ci.yml` (fast lint/unit/e2e + fallback-safe validation)
+- Python 3.14 audit lane: `.github/workflows/ci.yml` (`python314-audit`, non-blocking, artifacts uploaded)
 - Real-mode validation: `.github/workflows/validate-real.yml` (`workflow_dispatch`, gated)
 
 ## API

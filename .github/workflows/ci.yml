@@ -97,3 +97,28 @@ jobs:
             validate-any.json
             smoke-fallback.json
             inspect-fallback.json
+
+  python314-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+      - name: Install deps
+        run: python -m pip install -e .[dev]
+      - name: Run Python 3.14 audit lane
+        run: python scripts/python314_audit.py --output python314-audit-report.json
+      - name: Upload Python 3.14 audit artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python314-audit-output
+          path: |
+            python314-audit-report.json
+            python314-lint.log
+            python314-tests.log
+            python314-validate-fallback.log
