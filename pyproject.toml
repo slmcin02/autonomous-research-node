@@ -22,6 +22,31 @@ dev = [
   "pytest>=8.0",
   "pytest-asyncio>=0.23",
 ]
+retrieval = [
+  "lancedb>=0.9.0",
+  "pyarrow>=16.0.0",
+  "sentence-transformers>=3.0.0",
+]
+graph = [
+  "redis>=5.0.0",
+]
+memory = [
+  "mem0ai>=0.1.0",
+]
+causal = [
+  "pandas>=2.2.0",
+  "dowhy>=0.12",
+  "econml>=0.15.0",
+]
+observability = [
+  "langfuse>=2.0.0",
+]
+formal = [
+  "sympy>=1.13.0",
+]
+evolution = [
+  "openai>=1.0.0",
+]
 
 [tool.setuptools]
 packages = ["services"]

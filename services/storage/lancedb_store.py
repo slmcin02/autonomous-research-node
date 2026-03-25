@@ -1,54 +1,197 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
+from typing import Any
 
 from services.orchestrator.state import EvidencePacket
-from services.storage.provenance import stable_id, now_iso
+from services.retrieval.embeddings import EmbeddingProviderFactory, LocalHashEmbeddingProvider
+from services.retrieval.hybrid_components import LanceFTSRetriever, LanceVectorRetriever, RankFusion
+from services.retrieval.rerank import rerank
+from services.storage.provenance import now_iso, stable_id
 
 
-class LanceDBStore:
-    """JSON-backed stand-in that preserves retrieval-plane isolation."""
-
-    def __init__(self, base_path: str):
-        self.file = Path(base_path) / "documents.jsonl"
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        if not self.file.exists():
-            self.file.touch()
+class RetrievalAdapter:
+    mode: str = "unknown"
 
     def ingest_chunks(self, doc_id: str, title: str, chunks: list[str], metadata: dict) -> list[EvidencePacket]:
+        raise NotImplementedError
+
+    def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
+        raise NotImplementedError
+
+    @property
+    def retrieval_modes(self) -> dict[str, str]:
+        return {}
+
+
+class LanceDBRetrievalAdapter(RetrievalAdapter):
+    mode = "real"
+
+    def __init__(self, base_path: str):
+        import lancedb
+        import pyarrow as pa
+
+        self._pa = pa
+        db_path = Path(base_path)
+        db_path.mkdir(parents=True, exist_ok=True)
+        self.db = lancedb.connect(str(db_path))
+        self.table_name = "documents"
+        self.table = self._open_or_create_table()
+
+        self.embedder = EmbeddingProviderFactory.create()
+        self.dense = LanceVectorRetriever(self.table, self.embedder)
+        self.lexical = LanceFTSRetriever(self.table)
+        self.fusion = RankFusion()
+        self._ensure_lexical_index()
+
+    @property
+    def retrieval_modes(self) -> dict[str, str]:
+        return {
+            "backend": "lancedb",
+            "embedding": self.embedder.mode,
+            "dense": "lancedb_vector",
+            "lexical": "lancedb_fts",
+            "fusion": "rrf",
+            "rerank": "cross_encoder_or_fallback",
+        }
+
+    def _open_or_create_table(self):
+        pa = self._pa
+        schema = pa.schema(
+            [
+                pa.field("evidence_id", pa.string()),
+                pa.field("source_type", pa.string()),
+                pa.field("source_id", pa.string()),
+                pa.field("title", pa.string()),
+                pa.field("chunk_id", pa.int64()),
+                pa.field("text", pa.string()),
+                pa.field("vector", pa.list_(pa.float32())),
+                pa.field("metadata", pa.string()),
+                pa.field("timestamp_ingested", pa.string()),
+            ]
+        )
+        names = set(getattr(self.db.list_tables(), "tables", []))
+        if self.table_name in names:
+            return self.db.open_table(self.table_name)
+        return self.db.create_table(self.table_name, schema=schema)
+
+    def _ensure_lexical_index(self) -> None:
+        try:
+            self.table.create_fts_index("text", replace=False)
+        except Exception:
+            pass
+
+    def ingest_chunks(self, doc_id: str, title: str, chunks: list[str], metadata: dict) -> list[EvidencePacket]:
+        rows: list[dict[str, Any]] = []
         packets: list[EvidencePacket] = []
-        with self.file.open("a", encoding="utf-8") as f:
-            for idx, chunk in enumerate(chunks):
-                evidence_id = stable_id("ev", f"{doc_id}:{idx}:{chunk}")
-                packet = EvidencePacket(
-                    evidence_id=evidence_id,
-                    source_type="paper",
-                    source_id=doc_id,
-                    title=title,
-                    locator={"doc_id": doc_id, "chunk_id": idx},
-                    text=chunk,
-                    score=1.0,
-                    retrieval_mode="hybrid",
-                    timestamp_ingested=now_iso(),
-                    metadata=metadata,
-                )
-                f.write(packet.model_dump_json() + "\n")
-                packets.append(packet)
+        for idx, chunk in enumerate(chunks):
+            evidence_id = stable_id("ev", f"{doc_id}:{idx}:{chunk}")
+            vector = [float(x) for x in self.embedder.embed(chunk)]
+            packet = EvidencePacket(
+                evidence_id=evidence_id,
+                source_type="paper",
+                source_id=doc_id,
+                title=title,
+                locator={"doc_id": doc_id, "chunk_id": idx},
+                text=chunk,
+                score=1.0,
+                retrieval_mode="hybrid",
+                timestamp_ingested=now_iso(),
+                metadata={**metadata, "embedding_mode": self.embedder.mode, "store_mode": self.mode},
+            )
+            rows.append(
+                {
+                    "evidence_id": evidence_id,
+                    "source_type": "paper",
+                    "source_id": doc_id,
+                    "title": title,
+                    "chunk_id": idx,
+                    "text": chunk,
+                    "vector": vector,
+                    "metadata": packet.model_dump_json(),
+                    "timestamp_ingested": packet.timestamp_ingested,
+                }
+            )
+            packets.append(packet)
+        if rows:
+            self.table.add(rows)
         return packets
 
     def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
-        terms = {t.lower() for t in query.split() if t.strip()}
-        rows: list[EvidencePacket] = []
-        with self.file.open("r", encoding="utf-8") as f:
-            for line in f:
-                if not line.strip():
-                    continue
-                obj = json.loads(line)
-                text = obj["text"].lower()
-                score = sum(1 for t in terms if t in text)
-                if score:
-                    obj["score"] = float(score)
-                    rows.append(EvidencePacket(**obj))
-        rows.sort(key=lambda x: x.score, reverse=True)
-        return rows[:limit]
+        dense_hits = self.dense.search(query, limit=max(20, limit * 4))
+        lexical_hits = self.lexical.search(query, limit=max(20, limit * 4))
+        merged = self.fusion.fuse(dense_hits, lexical_hits)
+        return rerank(query, merged)[:limit]
+
+
+class FallbackRetrievalAdapter(RetrievalAdapter):
+    mode = "fallback"
+
+    def __init__(self):
+        self.embedder = LocalHashEmbeddingProvider()
+        self._packets: list[EvidencePacket] = []
+
+    @property
+    def retrieval_modes(self) -> dict[str, str]:
+        return {
+            "backend": "in_memory",
+            "embedding": self.embedder.mode,
+            "dense": "na",
+            "lexical": "token_overlap",
+            "fusion": "na",
+            "rerank": "cross_encoder_or_fallback",
+        }
+
+    def ingest_chunks(self, doc_id: str, title: str, chunks: list[str], metadata: dict) -> list[EvidencePacket]:
+        packets: list[EvidencePacket] = []
+        for idx, chunk in enumerate(chunks):
+            evidence_id = stable_id("ev", f"{doc_id}:{idx}:{chunk}")
+            packet = EvidencePacket(
+                evidence_id=evidence_id,
+                source_type="paper",
+                source_id=doc_id,
+                title=title,
+                locator={"doc_id": doc_id, "chunk_id": idx},
+                text=chunk,
+                score=1.0,
+                retrieval_mode="fallback_lexical",
+                timestamp_ingested=now_iso(),
+                metadata={**metadata, "embedding_mode": self.embedder.mode, "store_mode": self.mode},
+            )
+            self._packets.append(packet)
+            packets.append(packet)
+        return packets
+
+    def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
+        terms = [t.lower() for t in query.split() if t.strip()]
+        scored: list[EvidencePacket] = []
+        for packet in self._packets:
+            overlap = sum(1 for t in terms if t in packet.text.lower())
+            if overlap <= 0:
+                continue
+            packet.score = float(overlap) / max(1, len(terms))
+            scored.append(packet)
+        return rerank(query, sorted(scored, key=lambda x: x.score, reverse=True))[:limit]
+
+
+class LanceDBStore:
+    """Facade preserving API while making real vs fallback retrieval mode explicit."""
+
+    def __init__(self, base_path: str):
+        self.mode = "fallback"
+        try:
+            self.adapter: RetrievalAdapter = LanceDBRetrievalAdapter(base_path)
+            self.mode = self.adapter.mode
+        except Exception:
+            self.adapter = FallbackRetrievalAdapter()
+            self.mode = self.adapter.mode
+
+    @property
+    def retrieval_modes(self) -> dict[str, str]:
+        return self.adapter.retrieval_modes
+
+    def ingest_chunks(self, doc_id: str, title: str, chunks: list[str], metadata: dict) -> list[EvidencePacket]:
+        return self.adapter.ingest_chunks(doc_id, title, chunks, metadata)
+
+    def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
+        return self.adapter.query(query, limit=limit)
