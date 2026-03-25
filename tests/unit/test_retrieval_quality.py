@@ -33,3 +33,11 @@ def test_rerank_falls_back_to_lexical_when_cross_encoder_disabled(monkeypatch):
     packets = [_packet("a", "contains causal effect", score=0.1), _packet("b", "irrelevant", score=0.9)]
     ranked = rerank("causal effect", packets)
     assert ranked[0].evidence_id == "a"
+
+
+def test_rerank_penalizes_low_lexical_overlap(monkeypatch):
+    monkeypatch.setenv("ARN_USE_REAL_RERANK", "false")
+    monkeypatch.setenv("ARN_RERANK_MIN_LEXICAL_SCORE", "0.5")
+    packets = [_packet("a", "causal effect treatment", score=0.2), _packet("b", "totally unrelated", score=0.95)]
+    ranked = rerank("causal effect", packets)
+    assert ranked[0].evidence_id == "a"

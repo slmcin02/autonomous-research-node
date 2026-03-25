@@ -18,8 +18,8 @@ class Settings:
 
     langfuse_enabled: bool = os.getenv("ARN_LANGFUSE_ENABLED", "false").lower() == "true"
     mem0_enabled: bool = os.getenv("ARN_MEM0_ENABLED", "false").lower() == "true"
-    use_real_embeddings: bool = os.getenv("ARN_USE_REAL_EMBEDDINGS", "false").lower() == "true"
-    embed_model: str = os.getenv("ARN_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+    use_real_embeddings: bool = os.getenv("ARN_USE_REAL_EMBEDDINGS", "true").lower() == "true"
+    embed_model: str = os.getenv("ARN_EMBED_MODEL", "sentence-transformers/all-mpnet-base-v2")
 
 
 settings = Settings()

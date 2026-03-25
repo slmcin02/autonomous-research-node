@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from services.observability.tracing import trace_event
 from services.config import settings
 from services.orchestrator.nodes import (
     analyst,
@@ -36,17 +37,17 @@ class OrchestratorGraph:
             },
         )
         memory = self.mem0_client.recall(state.project_id)
-        self.tracer.trace("memory:recall", {"run_id": state.run_id, "notes": len(memory.get("notes", []))})
+        self.tracer.trace("memory:recall", trace_event("memory:recall", {"run_id": state.run_id, "notes": len(memory.get("notes", []))}))
 
         for node_name, fn in [
-            ("planner", lambda s: planner.run(s, memory)),
-            ("retriever", lambda s: retriever.run(s, self.retrieval_store, self.graph_client)),
+            ("planner", lambda s: planner.run(s, memory, self.tracer)),
+            ("retriever", lambda s: retriever.run(s, self.retrieval_store, self.graph_client, self.tracer)),
             ("analyst", analyst.run),
             ("critic", critic.run),
-            ("causal_refuter", lambda s: causal_refuter.run(s, self.duck_client)),
-            ("formal_verifier", lambda s: formal_verifier.run(s, settings.artifacts_dir)),
-            ("executor", executor.run),
-            ("archivist", lambda s: archivist.run(s, settings.artifacts_dir)),
+            ("causal_refuter", lambda s: causal_refuter.run(s, self.duck_client, self.tracer)),
+            ("formal_verifier", lambda s: formal_verifier.run(s, settings.artifacts_dir, self.tracer)),
+            ("executor", lambda s: executor.run(s, self.tracer)),
+            ("archivist", lambda s: archivist.run(s, settings.artifacts_dir, self.tracer)),
         ]:
             self.tracer.trace_node_start(state.run_id, node_name, {"node_progress": list(state.node_progress)})
             state = fn(state)
@@ -61,6 +62,9 @@ class OrchestratorGraph:
             )
 
         self.mem0_client.remember(state.project_id, f"Completed run {state.run_id} for query: {state.user_query}")
-        self.tracer.trace("memory:remember", {"run_id": state.run_id, "project_id": state.project_id or "default"})
+        self.tracer.trace(
+            "memory:remember",
+            trace_event("memory:remember", {"run_id": state.run_id, "project_id": state.project_id or "default"}),
+        )
         self.tracer.end_run({"run_id": state.run_id, "archive_id": state.archive_id, "nodes": state.node_progress})
         return state

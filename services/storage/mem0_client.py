@@ -80,18 +80,27 @@ class Mem0Client:
         self.project = os.getenv("ARN_MEM0_PROJECT", "autonomous-research-node")
         self.default_scope = os.getenv("ARN_MEM0_USER_ID", "default")
         self.mode = "fallback"
+        self.status = "fallback_in_memory"
+        self.last_error: str | None = None
         enable_real = os.getenv("ARN_MEM0_ENABLED", "false").lower() == "true"
+        strict_startup = os.getenv("ARN_MEM0_STRICT_STARTUP", "false").lower() == "true"
 
         if enable_real:
             try:
+                if strict_startup and not (_load_mem0_config(path) or (path.endswith(".json") and Path(path).exists())):
+                    raise ValueError("ARN_MEM0_STRICT_STARTUP=true but no valid Mem0 config is available")
                 self.adapter: MemoryAdapter = Mem0Adapter(path)
                 self.mode = self.adapter.mode
+                self.status = "real_mem0"
                 return
-            except Exception:
-                pass
+            except Exception as exc:
+                self.last_error = str(exc)
+                if strict_startup:
+                    raise
 
         self.adapter = FallbackMemoryAdapter()
         self.mode = self.adapter.mode
+        self.status = "fallback_in_memory"
 
     def recall(self, project_id: str | None) -> dict:
         return self.adapter.recall(project_id or self.default_scope)

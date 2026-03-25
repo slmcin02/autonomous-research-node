@@ -59,8 +59,8 @@ class EmbeddingProviderFactory:
     @staticmethod
     def create() -> EmbeddingProvider:
         provider = os.getenv("ARN_EMBED_PROVIDER", "sentence_transformers").lower()
-        model_name = os.getenv("ARN_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
-        use_real = os.getenv("ARN_USE_REAL_EMBEDDINGS", "false").lower() == "true"
+        model_name = os.getenv("ARN_EMBED_MODEL", "sentence-transformers/all-mpnet-base-v2")
+        use_real = os.getenv("ARN_USE_REAL_EMBEDDINGS", "true").lower() == "true"
 
         if use_real:
             if provider in {"openai", "text-embedding-3-large", "text-embedding-3-small"}:
