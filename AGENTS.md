@@ -7,7 +7,7 @@ This file applies to the entire repository.
 - Primary baseline: **Python 3.13**
 - Project metadata requires Python `>=3.13`
 - Python 3.11 compatibility is not a maintained target in this wave
-- Python 3.14 may be evaluated in future waves after full validation
+- Python 3.14 is tracked in a non-blocking **audit lane** and remains experimental until fully validated
 
 ## Install commands
 - Base dev install:
@@ -31,6 +31,7 @@ This file applies to the entire repository.
 - Fallback-safe validation: `make validate-fallback`
 - Real-mode validation hook (requires external deps/services): `make validate-real`
 - Any-mode local diagnostics: `python scripts/validate_integrations.py --expect any`
+- Python 3.14 audit report: `python scripts/python314_audit.py --output python314-audit-report.json`
 
 ## Architecture rules (do not break)
 1. Keep separated planes explicit: retrieval, analytics, graph, memory, causal, observability.
