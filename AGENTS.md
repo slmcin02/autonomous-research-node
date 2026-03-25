@@ -58,3 +58,12 @@ This file applies to the entire repository.
 - Keep docs honest: if a path is fallback, say fallback; if real path is conditional, list blockers.
 - Add/adjust tests for both fallback-path and real-path behavior.
 - Keep CI fallback-safe and fast; gate real-mode validation behind manual trigger.
+
+## Before opening a PR
+Run these commands locally (in order) and include outcomes in your PR:
+1. `python -m pip install -e .[dev]`
+2. `ruff check services tests scripts`
+3. `pytest -q tests/unit tests/e2e`
+4. `make validate-fallback`
+5. `python scripts/validate_integrations.py --expect any`
+6. If you are intentionally validating real mode: `make validate-real`
