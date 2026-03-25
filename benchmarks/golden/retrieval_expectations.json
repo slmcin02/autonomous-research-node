@@ -1,0 +1,20 @@
+[
+  {
+    "query": "fallback mode diagnostics report fallback explicitly",
+    "expected_doc_ids": ["doc_fallback_modes"],
+    "top_k": 3,
+    "min_recall_at_k": 1.0
+  },
+  {
+    "query": "mixed mode separates real and fallback planes",
+    "expected_doc_ids": ["doc_mixed_runtime"],
+    "top_k": 3,
+    "min_recall_at_k": 1.0
+  },
+  {
+    "query": "golden corpus regression detection benchmark summaries",
+    "expected_doc_ids": ["doc_eval_hardening"],
+    "top_k": 3,
+    "min_recall_at_k": 1.0
+  }
+]

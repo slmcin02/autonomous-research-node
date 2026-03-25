@@ -1,0 +1,52 @@
+# Evaluation and Regression Runbook
+
+This runbook defines the reproducible benchmark lane for autonomous-research-node.
+
+## Scope
+
+The harness validates four areas:
+1. retrieval quality over a small golden corpus
+2. diagnostics correctness for fallback/mixed/real runtime profiles
+3. causal output sanity (payload shape + value ranges)
+4. regression signaling via strict expected thresholds/statuses
+
+## Golden corpus
+
+Fixtures are in `benchmarks/golden/`:
+- `retrieval_documents.json`: compact research-style chunk corpus
+- `retrieval_expectations.json`: query-to-expected-hit assertions
+- `diagnostics_expectations.json`: mode/status expectations per runtime profile
+- `causal_expectations.json`: mandatory fields and sanity ranges for causal outputs
+
+## Commands
+
+```bash
+# fast CI-safe lane
+python scripts/eval_harness.py fast --output-dir artifacts/eval
+
+# full local lane (includes real-profile diagnostics behavior)
+python scripts/eval_harness.py full --output-dir artifacts/eval
+
+# regression lane (strict checks for drift)
+python scripts/eval_harness.py regression --output-dir artifacts/eval
+
+# concise summary for any generated artifact
+python scripts/eval_harness.py summary --input artifacts/eval/regression-eval-summary.json
+```
+
+Equivalent Make targets:
+- `make eval-fast`
+- `make eval-full`
+- `make eval-regression`
+- `make eval-summary`
+
+## CI behavior
+
+The `eval-regression` CI job runs `fast` + `regression` suites and uploads `artifacts/eval/`.
+This keeps default CI runtime low while preserving machine-readable comparison output.
+
+## Notes on runtime modes
+
+- Fallback and mixed profiles are expected to pass in CI-safe local environments.
+- Real profile is evaluated for explicit diagnostics behavior even when external services are unavailable.
+- Any blockers must be surfaced in mode/status/error fields (never silently downgraded).

@@ -142,9 +142,44 @@ make smoke-http-mixed
 make smoke-http-real
 ```
 
+## Evaluation, benchmark, and regression harness (wave update)
+
+Golden fixtures live in `benchmarks/golden/` and are intentionally small/CI-safe. They include:
+- research document chunks + retrieval expectations
+- diagnostics expectations across fallback/mixed/real env profiles
+- causal estimator sanity ranges and required diagnostics fields
+
+Run eval suites with:
+
+```bash
+# Fast (CI-safe): retrieval + causal + fallback/mixed diagnostics
+make eval-fast
+
+# Full local eval (includes real-profile diagnostics behavior checks)
+make eval-full
+
+# Regression check (strict comparison against golden fixtures)
+make eval-regression
+
+# Summary from latest artifact
+make eval-summary
+```
+
+Artifacts are emitted to `artifacts/eval/`:
+- `fast-eval-summary.json`
+- `full-eval-summary.json`
+- `regression-eval-summary.json`
+
+Regression checks are designed to make it obvious when:
+- retrieval relevance drops below golden thresholds
+- diagnostics mode/status reporting changes unexpectedly
+- fallback/mixed/real reporting behavior drifts
+- causal payload shape/range sanity regresses
+
 ## CI/CD
 
 - PR/main CI: `.github/workflows/ci.yml` (fast lint/unit/e2e + fallback-safe validation)
+- PR/main CI eval regression lane: `.github/workflows/ci.yml` (`eval-regression`, uploads `artifacts/eval/`)
 - Python 3.14 audit lane: `.github/workflows/ci.yml` (`python314-audit`, non-blocking, artifacts uploaded)
 - Real-mode validation: `.github/workflows/validate-real.yml` (`workflow_dispatch`, gated)
 

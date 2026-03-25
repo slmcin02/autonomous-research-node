@@ -1,0 +1,32 @@
+{
+  "fallback": {
+    "expect_exit_code": 0,
+    "expect_errors": false,
+    "required_modes": {
+      "retrieval": ["fallback"],
+      "graph": ["fallback"],
+      "memory": ["fallback"],
+      "causal": ["fallback"],
+      "observability": ["fallback"]
+    }
+  },
+  "mixed": {
+    "expect_exit_code": 0,
+    "expect_errors": false,
+    "required_modes": {
+      "retrieval": ["fallback", "real"],
+      "graph": ["fallback", "real"],
+      "memory": ["fallback", "real"],
+      "causal": ["fallback", "real"],
+      "observability": ["fallback", "real"]
+    }
+  },
+  "real": {
+    "expect_exit_code": 1,
+    "expect_errors": true,
+    "required_statuses": {
+      "graph": ["startup_error", "fallback_in_memory", "ok_real", "ok_fallback"],
+      "memory": ["startup_error", "fallback_in_memory", "ok_real", "ok_fallback"]
+    }
+  }
+}

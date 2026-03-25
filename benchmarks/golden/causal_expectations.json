@@ -1,0 +1,16 @@
+{
+  "dowhy": {
+    "required_keys": ["estimate", "confidence_interval", "diagnostics", "sample_size", "mode"],
+    "min_sample_size": 100,
+    "estimate_range": [0.5, 2.0],
+    "min_interval_width": 0.05,
+    "max_interval_width": 2.0
+  },
+  "econml": {
+    "required_keys": ["ate", "ate_interval", "diagnostics", "sample_size", "mode"],
+    "min_sample_size": 100,
+    "ate_range": [0.3, 1.5],
+    "min_interval_width": 0.05,
+    "max_interval_width": 2.0
+  }
+}

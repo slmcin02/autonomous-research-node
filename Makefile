@@ -2,7 +2,8 @@
 	validate-fallback validate-real validate-any diagnostics diagnostics-fallback diagnostics-mixed diagnostics-real \
 	inspect-runtime inspect-fallback inspect-mixed inspect-real \
 	boot-fallback boot-mixed boot-real down-stack \
-	smoke-fallback smoke-mixed smoke-real smoke-http-fallback smoke-http-mixed smoke-http-real
+	smoke-fallback smoke-mixed smoke-real smoke-http-fallback smoke-http-mixed smoke-http-real \
+	eval-fast eval-full eval-regression eval-summary
 
 install:
 	python -m pip install -e .[dev]
@@ -84,3 +85,15 @@ smoke-http-mixed:
 
 smoke-http-real:
 	python scripts/runtime_smoke.py --mode real
+
+eval-fast:
+	python scripts/eval_harness.py fast
+
+eval-full:
+	python scripts/eval_harness.py full
+
+eval-regression:
+	python scripts/eval_harness.py regression
+
+eval-summary:
+	python scripts/eval_harness.py summary --input artifacts/eval/fast-eval-summary.json

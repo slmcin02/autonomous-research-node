@@ -32,6 +32,10 @@ This file applies to the entire repository.
 - Real-mode validation hook (requires external deps/services): `make validate-real`
 - Any-mode local diagnostics: `python scripts/validate_integrations.py --expect any`
 - Python 3.14 audit report: `python scripts/python314_audit.py --output python314-audit-report.json`
+- Fast eval harness: `make eval-fast`
+- Full eval harness: `make eval-full`
+- Regression checks: `make eval-regression`
+- Eval summary: `make eval-summary`
 
 ## Architecture rules (do not break)
 1. Keep separated planes explicit: retrieval, analytics, graph, memory, causal, observability.
@@ -74,4 +78,6 @@ Run these commands locally (in order) and include outcomes in your PR:
 3. `pytest -q tests/unit tests/e2e`
 4. `make validate-fallback`
 5. `python scripts/validate_integrations.py --expect any`
-6. If you are intentionally validating real mode: `make validate-real`
+6. `make eval-fast`
+7. `make eval-regression`
+8. If you are intentionally validating real mode: `make validate-real`

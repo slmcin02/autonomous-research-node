@@ -98,6 +98,30 @@ jobs:
             smoke-fallback.json
             inspect-fallback.json
 
+  eval-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+      - name: Install deps
+        run: python -m pip install -e .[dev]
+      - name: Fast eval suite (CI-safe)
+        run: python scripts/eval_harness.py fast --output-dir artifacts/eval | tee artifacts/eval/fast-eval-stdout.json
+      - name: Regression check suite
+        run: python scripts/eval_harness.py regression --output-dir artifacts/eval | tee artifacts/eval/regression-eval-stdout.json
+      - name: Human-readable eval summary
+        run: python scripts/eval_harness.py summary --input artifacts/eval/regression-eval-summary.json | tee artifacts/eval/regression-summary.txt
+      - name: Upload eval artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-regression-output
+          path: artifacts/eval/
+
   python314-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 30
