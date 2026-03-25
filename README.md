@@ -31,7 +31,7 @@ make dev
 ```bash
 python -m pip install -e .[dev]
 make boot-fallback
-make diagnostics
+make diagnostics-fallback
 make smoke-fallback
 ```
 
@@ -40,7 +40,7 @@ make smoke-fallback
 ```bash
 python -m pip install -e .[dev,retrieval,graph]
 make boot-mixed
-make diagnostics
+make diagnostics-mixed
 make smoke-mixed
 ```
 
@@ -49,7 +49,7 @@ make smoke-mixed
 ```bash
 python -m pip install -e .[dev,retrieval,graph,memory,causal,observability]
 make boot-real
-make diagnostics
+make diagnostics-real
 make smoke-real
 ```
 
@@ -85,7 +85,7 @@ Contract checks are enforced via `scripts/validate_integrations.py` and can be m
 
 - `GET /health`
 - `GET /diagnostics/runtime`
-- `make diagnostics` (CLI JSON view)
+- `make diagnostics-fallback` / `make diagnostics-mixed` / `make diagnostics-real` (CLI JSON view per mode profile)
 
 Each major plane now reports:
 - `mode`

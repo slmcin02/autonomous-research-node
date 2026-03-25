@@ -12,6 +12,11 @@ MODE_ENV = {
     "mixed": "env/mixed.env",
     "real": "env/real.env",
 }
+MODE_EXPECT = {
+    "fallback": "fallback",
+    "mixed": "any",
+    "real": "real",
+}
 
 
 def _run(cmd: list[str], extra_env: dict[str, str] | None = None) -> int:
@@ -26,6 +31,19 @@ def _compose(mode: str, args: list[str]) -> int:
     return _run(["docker", "compose", "--profile", mode, *args])
 
 
+def _mode_env(mode: str) -> dict[str, str]:
+    env_file = ROOT / MODE_ENV[mode]
+    loaded: dict[str, str] = {}
+    with env_file.open("r", encoding="utf-8") as handle:
+        for raw in handle:
+            line = raw.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            loaded[key.strip()] = value.strip()
+    return loaded
+
+
 def cmd_boot(mode: str, detach: bool = True) -> int:
     env_file = MODE_ENV[mode]
     if not (ROOT / env_file).exists():
@@ -37,23 +55,25 @@ def cmd_boot(mode: str, detach: bool = True) -> int:
     rc = _compose(mode, up_args)
     if rc != 0:
         return rc
-    return _run([sys.executable, "scripts/validate_integrations.py", "--expect", "any"])
+    return _run(
+        [sys.executable, "scripts/validate_integrations.py", "--expect", MODE_EXPECT[mode]],
+        extra_env=_mode_env(mode),
+    )
 
 
 def cmd_smoke(mode: str) -> int:
-    expectations = {
-        "fallback": "fallback",
-        "mixed": "any",
-        "real": "real",
-    }
-    rc = _run([sys.executable, "scripts/validate_integrations.py", "--expect", expectations[mode]])
+    mode_env = _mode_env(mode)
+    rc = _run([sys.executable, "scripts/validate_integrations.py", "--expect", MODE_EXPECT[mode]], extra_env=mode_env)
     if rc != 0:
         return rc
-    return _run([sys.executable, "scripts/smoke_test.py"])
+    return _run([sys.executable, "scripts/smoke_test.py"], extra_env=mode_env)
 
 
-def cmd_diagnostics() -> int:
-    return _run([sys.executable, "scripts/validate_integrations.py", "--expect", "any"])
+def cmd_diagnostics(mode: str) -> int:
+    return _run(
+        [sys.executable, "scripts/validate_integrations.py", "--expect", MODE_EXPECT[mode]],
+        extra_env=_mode_env(mode),
+    )
 
 
 def cmd_down() -> int:
@@ -71,7 +91,8 @@ def main() -> int:
     smoke = sub.add_parser("smoke", help="Run validation + smoke test in a mode")
     smoke.add_argument("--mode", choices=["fallback", "mixed", "real"], required=True)
 
-    sub.add_parser("diagnostics", help="Show integration diagnostics")
+    diagnostics = sub.add_parser("diagnostics", help="Show integration diagnostics for mode profile")
+    diagnostics.add_argument("--mode", choices=["fallback", "mixed", "real"], default="fallback")
     sub.add_parser("down", help="Stop stack and remove volumes")
 
     args = parser.parse_args()
@@ -81,7 +102,7 @@ def main() -> int:
     if args.command == "smoke":
         return cmd_smoke(args.mode)
     if args.command == "diagnostics":
-        return cmd_diagnostics()
+        return cmd_diagnostics(args.mode)
     if args.command == "down":
         return cmd_down()
     return 2
