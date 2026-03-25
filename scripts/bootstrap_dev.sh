@@ -4,7 +4,7 @@ set -euo pipefail
 python - <<'PY'
 import sys
 if sys.version_info < (3, 13):
-    raise SystemExit("Python 3.13+ is required for bootstrap_dev.sh")
+    raise SystemExit("Python >=3.13 is required for bootstrap_dev.sh (3.13 baseline, 3.14 audit lane supported)")
 PY
 
 MODE="${1:-fallback}"

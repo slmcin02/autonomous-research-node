@@ -1,5 +1,5 @@
 .PHONY: install dev test lint ingest smoke \
-	validate-fallback validate-real validate-any diagnostics diagnostics-fallback diagnostics-mixed diagnostics-real \
+	validate-fallback validate-real validate-any validate-py314-audit diagnostics diagnostics-fallback diagnostics-mixed diagnostics-real \
 	boot-fallback boot-mixed boot-real down-stack \
 	smoke-fallback smoke-mixed smoke-real
 
@@ -29,6 +29,9 @@ validate-fallback:
 
 validate-real:
 	python scripts/validate_integrations.py --expect real
+
+validate-py314-audit:
+	python scripts/python314_audit.py --run-checks --output python314-audit.json
 
 diagnostics:
 	python scripts/runtime_stack.py diagnostics --mode fallback

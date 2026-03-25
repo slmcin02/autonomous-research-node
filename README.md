@@ -21,7 +21,7 @@ Baseline assumptions remain:
 - **Project metadata:** `requires-python = ">=3.13"`
 - **CI default lanes:** Python **3.13**
 - **Python 3.11:** no longer a supported baseline in this wave
-- **Python 3.14 status:** dependency resolution currently looks viable in dry-run checks, but full repo validation is not complete yet (so 3.14 should remain non-baseline for now)
+- **Python 3.14 status:** experimental audit lane is enabled; **do not promote baseline** until lint + unit/e2e tests + fallback validation pass cleanly on 3.14 with no dependency blockers.
 
 ## Quickstart
 
@@ -121,16 +121,25 @@ make validate-any
 # Real-mode gating (manual/external deps)
 make validate-real
 
+# Python 3.14 promotion-readiness audit (non-baseline lane)
+make validate-py314-audit
+
 # End-to-end smoke per mode
 make smoke-fallback
 make smoke-mixed
 make smoke-real
 ```
 
+The Python 3.14 audit writes `python314-audit.json` and classifies dependency/runtime compatibility as:
+- `confirmed_good` (metadata explicitly supports 3.14),
+- `uncertain` (package not installed in current environment),
+- `blocked` (installed package metadata excludes 3.14 or check failures).
+
 ## CI/CD
 
 - PR/main CI: `.github/workflows/ci.yml` (fast lint/unit/e2e + fallback-safe validation)
 - Real-mode validation: `.github/workflows/validate-real.yml` (`workflow_dispatch`, gated)
+- Python 3.14 audit lane: `.github/workflows/python314-audit.yml` (artifact + step summary, non-blocking while 3.13 remains baseline)
 
 ## API
 

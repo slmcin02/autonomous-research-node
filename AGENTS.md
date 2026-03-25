@@ -7,7 +7,7 @@ This file applies to the entire repository.
 - Primary baseline: **Python 3.13**
 - Project metadata requires Python `>=3.13`
 - Python 3.11 compatibility is not a maintained target in this wave
-- Python 3.14 may be evaluated in future waves after full validation
+- Python 3.14 is an **audit lane** only until promotion-readiness checks pass cleanly
 
 ## Install commands
 - Base dev install:
@@ -31,6 +31,7 @@ This file applies to the entire repository.
 - Fallback-safe validation: `make validate-fallback`
 - Real-mode validation hook (requires external deps/services): `make validate-real`
 - Any-mode local diagnostics: `python scripts/validate_integrations.py --expect any`
+- Python 3.14 promotion-readiness lane: `make validate-py314-audit`
 
 ## Architecture rules (do not break)
 1. Keep separated planes explicit: retrieval, analytics, graph, memory, causal, observability.
@@ -74,3 +75,4 @@ Run these commands locally (in order) and include outcomes in your PR:
 4. `make validate-fallback`
 5. `python scripts/validate_integrations.py --expect any`
 6. If you are intentionally validating real mode: `make validate-real`
+7. For promotion-readiness work: `make validate-py314-audit` (must be green before baseline promotion)
