@@ -173,12 +173,20 @@ class LanceDBStore:
 
     def __init__(self, base_path: str):
         self.mode = "fallback"
+        self.backend = "in_memory"
+        self.status = "fallback_in_memory"
+        self.last_error: str | None = None
         try:
             self.adapter: RetrievalAdapter = LanceDBRetrievalAdapter(base_path)
             self.mode = self.adapter.mode
-        except Exception:
+            self.backend = "lancedb"
+            self.status = "real_lancedb"
+        except Exception as exc:
+            self.last_error = str(exc)
             self.adapter = FallbackRetrievalAdapter()
             self.mode = self.adapter.mode
+            self.backend = "in_memory"
+            self.status = "fallback_in_memory"
 
     @property
     def retrieval_modes(self) -> dict[str, str]:

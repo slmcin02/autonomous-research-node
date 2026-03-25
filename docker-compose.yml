@@ -1,48 +1,99 @@
 version: '3.9'
+
+x-api-base: &api-base
+  image: python:3.13-slim
+  working_dir: /app
+  command: bash -lc "pip install -e .[dev] && uvicorn services.api.main:app --host 0.0.0.0 --port 8000"
+  volumes:
+    - ./:/app
+  ports:
+    - "8000:8000"
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+    interval: 15s
+    timeout: 5s
+    retries: 10
+
 services:
-  api:
-    image: python:3.13-slim
-    working_dir: /app
-    command: bash -lc "pip install -e . && uvicorn services.api.main:app --host 0.0.0.0 --port 8000"
-    volumes:
-      - ./:/app
+  api-fallback:
+    <<: *api-base
+    profiles: ["fallback"]
     env_file:
-      - .env
-    ports:
-      - "8000:8000"
+      - env/fallback.env
+
+  api-mixed:
+    <<: *api-base
+    profiles: ["mixed"]
+    env_file:
+      - env/mixed.env
     depends_on:
-      - redis
-      - langfuse-web
-      - langfuse-worker
-      - postgres
-      - clickhouse
+      redis:
+        condition: service_healthy
+
+  api-real:
+    <<: *api-base
+    command: bash -lc "pip install -e .[dev,retrieval,graph,memory,causal,observability] && uvicorn services.api.main:app --host 0.0.0.0 --port 8000"
+    profiles: ["real"]
+    env_file:
+      - env/real.env
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      langfuse-web:
+        condition: service_started
 
   redis:
     image: redis:7
+    profiles: ["mixed", "real"]
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 8
 
   postgres:
     image: postgres:16
+    profiles: ["real"]
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_USER: postgres
       POSTGRES_DB: langfuse
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
 
   clickhouse:
     image: clickhouse/clickhouse-server:latest
+    profiles: ["real"]
     ports:
       - "8123:8123"
       - "9000:9000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8123/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   langfuse-web:
     image: langfuse/langfuse:latest
+    profiles: ["real"]
     depends_on:
-      - postgres
-      - clickhouse
-      - redis
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/langfuse
       CLICKHOUSE_URL: http://clickhouse:8123
@@ -52,10 +103,14 @@ services:
 
   langfuse-worker:
     image: langfuse/langfuse-worker:latest
+    profiles: ["real"]
     depends_on:
-      - postgres
-      - clickhouse
-      - redis
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/langfuse
       CLICKHOUSE_URL: http://clickhouse:8123

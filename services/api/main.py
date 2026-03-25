@@ -8,11 +8,61 @@ from services.api.routes.claims import get_claim
 from services.api.routes.ingest import ingest_documents
 from services.api.routes.runs import create_run, get_run
 from services.api.routes.tools import execute_tool
+from services.causal import dowhy_runner, econml_runner
 from services.config import get_settings
 from services.exec.action_schema import ActionRequest
 from services.orchestrator.state import IngestRequest, RunRequest
 
 app = FastAPI(title="Autonomous Research Node") if FastAPI else None
+
+
+def _runtime_planes() -> dict:
+    ate = dowhy_runner.estimate_effect("treatment", "outcome")
+    hte = econml_runner.estimate_heterogeneous_effect()
+    causal_mode = "real" if ate.get("mode") == "real" and hte.get("mode") == "real" else "fallback"
+    return {
+        "retrieval": {
+            "mode": retrieval_store.mode,
+            "backend": retrieval_store.backend,
+            "status": retrieval_store.status,
+            "last_error": retrieval_store.last_error,
+            "blocker": retrieval_store.last_error,
+            "components": retrieval_store.retrieval_modes,
+        },
+        "graph": {
+            "mode": graph_client.mode,
+            "backend": graph_client.backend,
+            "status": graph_client.status,
+            "last_error": graph_client.last_error,
+            "blocker": graph_client.last_error,
+        },
+        "memory": {
+            "mode": mem0_client.mode,
+            "backend": "mem0" if mem0_client.mode == "real" else "in_memory",
+            "status": mem0_client.status,
+            "last_error": mem0_client.last_error,
+            "blocker": mem0_client.last_error,
+        },
+        "observability": {
+            "mode": tracer.mode,
+            "backend": tracer.backend,
+            "status": tracer.status,
+            "last_error": tracer.last_error,
+            "blocker": tracer.last_error,
+        },
+        "causal": {
+            "mode": causal_mode,
+            "backend": "dowhy+econml" if causal_mode == "real" else "fallback_estimators",
+            "status": f"ok_{causal_mode}",
+            "last_error": None,
+            "blocker": None,
+            "components": {
+                "dowhy_mode": ate.get("mode", "fallback"),
+                "econml_mode": hte.get("mode", "fallback"),
+            },
+        },
+    }
+
 
 if app:
     @app.get("/health")
@@ -20,13 +70,20 @@ if app:
         cfg = get_settings()
         return {
             "status": "ok",
-            "planes": {
-                "retrieval": {"mode": retrieval_store.mode, "status": retrieval_store.mode},
-                "graph": {"mode": graph_client.mode, "status": graph_client.status, "error": graph_client.last_error},
-                "memory": {"mode": mem0_client.mode, "status": mem0_client.status, "error": mem0_client.last_error},
-                "observability": {"enabled": tracer.enabled, "status": tracer.status, "error": tracer.last_error},
-            },
+            "planes": _runtime_planes(),
             "config_diagnostics": cfg.plane_diagnostics(),
+        }
+
+
+    @app.get("/diagnostics/runtime")
+    def runtime_diagnostics() -> dict:
+        cfg = get_settings()
+        return {
+            "status": "ok",
+            "runtime": {
+                "planes": _runtime_planes(),
+                "config_diagnostics": cfg.plane_diagnostics(),
+            },
         }
 
 
