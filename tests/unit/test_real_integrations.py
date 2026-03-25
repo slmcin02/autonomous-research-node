@@ -2,7 +2,7 @@ from pathlib import Path
 
 from services.causal import dowhy_runner, econml_runner
 from services.storage.duck import DuckDBClient
-from services.storage.graphiti_client import FallbackGraphAdapter, GraphitiClient
+from services.storage.graphiti_client import FallbackGraphAdapter, FalkorGraphAdapter, GraphitiClient
 from services.storage.lancedb_store import LanceDBStore
 from services.storage.mem0_client import FallbackMemoryAdapter, Mem0Client
 
@@ -108,3 +108,42 @@ def test_retrieval_real_path_explicit(monkeypatch):
     monkeypatch.setattr(lstore, "LanceDBRetrievalAdapter", lambda base_path: _FakeReal())
     store = lstore.LanceDBStore("/tmp/any")
     assert store.mode == "real"
+
+
+def test_graph_mode_real_vs_fallback_with_monkeypatch(monkeypatch):
+    import services.storage.graphiti_client as graph_mod
+
+    class _FakeReal(graph_mod.GraphAdapter):
+        mode = "real"
+
+        def add_edge(self, src, rel, dst, provenance):
+            return None
+
+        def search_related(self, entity):
+            return []
+
+    monkeypatch.setattr(graph_mod, "FalkorGraphAdapter", lambda path: _FakeReal())
+    client_real = graph_mod.GraphitiClient("redis://localhost:6379/0")
+    assert client_real.mode == "real"
+
+    monkeypatch.setattr(graph_mod, "FalkorGraphAdapter", lambda path: (_ for _ in ()).throw(RuntimeError("down")))
+    client_fallback = graph_mod.GraphitiClient("redis://localhost:6379/0")
+    assert client_fallback.mode == "fallback"
+
+
+def test_graph_special_character_escaping_in_query():
+    adapter = object.__new__(FalkorGraphAdapter)
+    captured = {"cypher": ""}
+
+    def _capture(cypher):
+        captured["cypher"] = cypher
+        return []
+
+    adapter._query = _capture
+    adapter.add_edge("src'\n", "supports", "dst\\x", "prov'\r")
+
+    q = captured["cypher"]
+    assert "\\n" in q
+    assert "\\r" in q
+    assert "\\'" in q
+    assert "\\\\" in q

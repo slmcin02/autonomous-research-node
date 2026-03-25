@@ -3,7 +3,7 @@
 Local-first autonomous research node with separated planes:
 - Retrieval plane (LanceDB)
 - Analytics plane (DuckDB)
-- Graph plane (Graphiti/FalkorDB adapter)
+- Graph plane (FalkorDB adapter; Graphiti runtime pending)
 - Scoped memory plane (Mem0 adapter)
 
 ## Quickstart
@@ -57,7 +57,7 @@ python -m pip install -e .[observability]
 | Retrieval dense embeddings | sentence-transformers provider (`ARN_USE_REAL_EMBEDDINGS=true`) | deterministic local hash embedding | model download/runtime dependencies |
 | Retrieval lexical | LanceDB FTS index/query | none (if FTS unavailable returns empty lexical branch) | Lance FTS capability in local runtime |
 | Retrieval fusion/rerank | RRF fusion + cross-encoder rerank | lexical rerank fallback when cross-encoder unavailable | cross-encoder model availability |
-| Graph plane | `GraphitiFalkorAdapter` over FalkorDB/RedisGraph protocol | `FallbackGraphAdapter` (in-memory) | full Graphiti runtime API not yet integrated |
+| Graph plane | `FalkorGraphAdapter` over FalkorDB/RedisGraph protocol | `FallbackGraphAdapter` (in-memory) | full Graphiti runtime integration is still pending |
 | Memory plane | `Mem0Adapter` (`ARN_MEM0_ENABLED=true`) | `FallbackMemoryAdapter` (in-memory) | Mem0 backend/config and credentials |
 | Causal lane | DoWhy + EconML execution paths | statistical fallback estimators | heavy causal dependencies not always installed |
 | Observability | Langfuse client traces/events | no-op via disabled flag | Langfuse host + keys |

@@ -13,7 +13,12 @@ class GraphAdapter:
         raise NotImplementedError
 
 
-class GraphitiFalkorAdapter(GraphAdapter):
+def _cypher_quote(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "\\r")
+    return f"'{escaped}'"
+
+
+class FalkorGraphAdapter(GraphAdapter):
     """Real graph backend adapter using FalkorDB/FalkorDBLite (RedisGraph protocol)."""
 
     mode = "real"
@@ -38,18 +43,17 @@ class GraphitiFalkorAdapter(GraphAdapter):
     def add_edge(self, src: str, rel: str, dst: str, provenance: str) -> None:
         safe_rel = "".join(c if c.isalnum() else "_" for c in rel.upper())
         cypher = (
-            "MERGE (s:Entity {id: $src}) "
-            "MERGE (d:Entity {id: $dst}) "
+            f"MERGE (s:Entity {{id: {_cypher_quote(src)}}}) "
+            f"MERGE (d:Entity {{id: {_cypher_quote(dst)}}}) "
             f"MERGE (s)-[r:{safe_rel}]->(d) "
-            "SET r.provenance = $provenance, r.updated_at = timestamp()"
+            f"SET r.provenance = {_cypher_quote(provenance)}, r.updated_at = timestamp()"
         )
-        cypher = cypher.replace("$src", f"'{src}'").replace("$dst", f"'{dst}'").replace("$provenance", f"'{provenance}'")
         self._query(cypher)
 
     def search_related(self, entity: str) -> list[dict]:
         cypher = (
             "MATCH (s:Entity)-[r]->(d:Entity) "
-            f"WHERE s.id = '{entity}' OR d.id = '{entity}' "
+            f"WHERE s.id = {_cypher_quote(entity)} OR d.id = {_cypher_quote(entity)} "
             "RETURN s.id, type(r), d.id, r.provenance"
         )
         rows = self._query(cypher)
@@ -90,14 +94,14 @@ class FallbackGraphAdapter(GraphAdapter):
 
 
 class GraphitiClient:
-    """Facade preserving API while exposing explicit real vs fallback graph adapter modes."""
+    """Legacy-named facade for graph plane (real path is Falkor adapter, not Graphiti runtime)."""
 
     def __init__(self, path: str):
         self.adapter: GraphAdapter
         self.mode = "fallback"
         if path.startswith("redis://") or path.startswith("rediss://"):
             try:
-                self.adapter = GraphitiFalkorAdapter(path)
+                self.adapter = FalkorGraphAdapter(path)
                 self.mode = self.adapter.mode
                 return
             except Exception:

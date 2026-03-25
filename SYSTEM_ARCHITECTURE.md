@@ -55,7 +55,7 @@ Purpose:
 ## 3. Current implementation notes
 
 - Retrieval is implemented as pluggable dense + lexical + fusion + rerank components.
-- Graph plane currently uses a real Falkor adapter when Redis endpoint is available, otherwise explicit fallback adapter.
+- Graph plane currently uses a real Falkor adapter when Redis endpoint is available, otherwise explicit fallback adapter. Graphiti runtime integration remains a blocker.
 - Memory plane uses real Mem0 adapter when enabled, otherwise explicit fallback adapter.
 - Causal lane executes DoWhy/EconML when available, otherwise explicit fallback estimators.
 - Docker-bounded execution remains the default executor; Open Interpreter remains optional and bounded.
