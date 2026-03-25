@@ -1,0 +1,29 @@
+[
+  {
+    "doc_id": "doc_fallback_modes",
+    "title": "Fallback mode operations",
+    "chunks": [
+      "Fallback mode keeps all planes local-first and avoids optional external dependencies.",
+      "Diagnostics must report fallback explicitly for retrieval graph memory and observability planes.",
+      "Regression tests should fail when fallback reporting silently changes."
+    ]
+  },
+  {
+    "doc_id": "doc_mixed_runtime",
+    "title": "Mixed runtime guidance",
+    "chunks": [
+      "Mixed mode may enable selected real services while preserving fallback adapters for unavailable planes.",
+      "Runtime diagnostics should separate real_now fallback_now and misconfigured_now for operators.",
+      "Validation in CI should stay safe and reproducible with deterministic fixtures."
+    ]
+  },
+  {
+    "doc_id": "doc_eval_hardening",
+    "title": "Evaluation hardening",
+    "chunks": [
+      "A golden corpus allows retrieval quality benchmarking and regression detection over time.",
+      "Causal diagnostics must include estimate intervals and sample size sanity checks.",
+      "Benchmark summaries should be emitted as machine-readable JSON artifacts."
+    ]
+  }
+]
