@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import hashlib
-import os
 from typing import Any
+
+from services.config import get_settings
 
 
 class EmbeddingProvider:
@@ -58,20 +59,17 @@ class LocalHashEmbeddingProvider(EmbeddingProvider):
 class EmbeddingProviderFactory:
     @staticmethod
     def create() -> EmbeddingProvider:
-        provider = os.getenv("ARN_EMBED_PROVIDER", "sentence_transformers").lower()
-        model_name = os.getenv("ARN_EMBED_MODEL", "sentence-transformers/all-mpnet-base-v2")
-        use_real = os.getenv("ARN_USE_REAL_EMBEDDINGS", "true").lower() == "true"
+        cfg = get_settings()
 
-        if use_real:
-            if provider in {"openai", "text-embedding-3-large", "text-embedding-3-small"}:
-                openai_model = os.getenv("ARN_OPENAI_EMBED_MODEL", "text-embedding-3-large")
+        if cfg.use_real_embeddings:
+            if cfg.embed_provider in {"openai", "text-embedding-3-large", "text-embedding-3-small"}:
                 try:
-                    return OpenAIEmbeddingProvider(openai_model)
+                    return OpenAIEmbeddingProvider(cfg.openai_embed_model)
                 except Exception:
                     pass
             try:
-                return SentenceTransformerEmbeddingProvider(model_name)
+                return SentenceTransformerEmbeddingProvider(cfg.embed_model)
             except Exception:
                 pass
 
-        return LocalHashEmbeddingProvider(dim=int(os.getenv("ARN_FALLBACK_EMBED_DIM", "64")))
+        return LocalHashEmbeddingProvider(dim=cfg.fallback_embed_dim)

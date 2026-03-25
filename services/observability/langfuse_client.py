@@ -3,13 +3,24 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from services.config import get_settings
+
 
 class LangfuseClient:
     def __init__(self):
-        self.enabled = os.getenv("ARN_LANGFUSE_ENABLED", "false").lower() == "true"
+        cfg = get_settings()
+        self.enabled = cfg.langfuse_enabled
+        self.status = "disabled"
+        self.last_error: str | None = None
         self._client = None
         self._root_trace = None
         if self.enabled:
+            missing = [name for name in ("LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_HOST") if not os.getenv(name)]
+            if missing:
+                self.last_error = f"missing credentials: {', '.join(missing)}"
+                self.enabled = False
+                self.status = "disabled_missing_credentials"
+                return
             try:
                 from langfuse import Langfuse
 
@@ -18,8 +29,11 @@ class LangfuseClient:
                     secret_key=os.getenv("LANGFUSE_SECRET_KEY"),
                     host=os.getenv("LANGFUSE_HOST"),
                 )
-            except Exception:
+                self.status = "real_langfuse"
+            except Exception as exc:
                 self.enabled = False
+                self.last_error = str(exc)
+                self.status = "fallback_noop"
 
     def start_run(self, run_id: str, payload: dict[str, Any]) -> None:
         if not self.enabled or self._client is None:

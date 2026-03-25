@@ -1,4 +1,4 @@
-.PHONY: install dev test ingest smoke validate-fallback validate-real
+.PHONY: install dev test lint ingest smoke validate-fallback validate-real
 
 install:
 	python -m pip install -e .[dev]
@@ -8,6 +8,9 @@ dev:
 
 test:
 	pytest -q
+
+lint:
+	ruff check services tests scripts
 
 ingest:
 	python scripts/ingest_seed_corpus.py

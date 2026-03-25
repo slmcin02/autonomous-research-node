@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from services.config import settings
+from services.config import get_settings
 from services.storage.graphiti_client import GraphitiClient
 from services.storage.lancedb_store import LanceDBStore
 from services.storage.mem0_client import Mem0Client
@@ -18,12 +18,55 @@ def main() -> int:
     parser.add_argument("--expect", choices=["real", "fallback", "any"], default="any")
     args = parser.parse_args()
 
-    retrieval = LanceDBStore(settings.lance_path)
-    graph = GraphitiClient(settings.graph_path)
-    mem0 = Mem0Client(settings.mem0_path)
-    modes = {"retrieval": retrieval.mode, "graph": graph.mode, "memory": mem0.mode}
-    print(json.dumps({"modes": modes, "graph_status": graph.status, "mem0_status": mem0.status}, indent=2))
+    cfg = get_settings()
+    checks = {
+        "graph_backend_selection": cfg.validate_graph_backend_selection(),
+        "graphiti_contract": cfg.validate_graphiti_runtime_contract(),
+        "mem0_strict_startup": cfg.validate_mem0_strict_startup(),
+        "embedding_provider": cfg.validate_embedding_provider_selection(),
+        "rerank_settings": cfg.validate_rerank_settings(),
+        "langfuse_enablement": cfg.validate_langfuse_enablement(),
+    }
 
+    errors: list[str] = []
+    modes: dict[str, str] = {}
+    statuses: dict[str, str] = {}
+
+    retrieval = LanceDBStore(cfg.lance_path)
+    modes["retrieval"] = retrieval.mode
+    statuses["retrieval"] = retrieval.mode
+
+    try:
+        graph = GraphitiClient(cfg.graph_path)
+        modes["graph"] = graph.mode
+        statuses["graph"] = graph.status
+    except Exception as exc:
+        errors.append(f"graph startup failed: {exc}")
+        modes["graph"] = "error"
+        statuses["graph"] = "startup_error"
+
+    try:
+        mem0 = Mem0Client(cfg.mem0_path)
+        modes["memory"] = mem0.mode
+        statuses["memory"] = mem0.status
+    except Exception as exc:
+        errors.append(f"memory startup failed: {exc}")
+        modes["memory"] = "error"
+        statuses["memory"] = "startup_error"
+
+    invalid_checks = {name: msg for name, (ok, msg) in checks.items() if not ok}
+    errors.extend([f"config:{name}:{msg}" for name, msg in invalid_checks.items()])
+
+    payload = {
+        "modes": modes,
+        "statuses": statuses,
+        "checks": {name: {"ok": ok, "message": message} for name, (ok, message) in checks.items()},
+        "errors": errors,
+    }
+    print(json.dumps(payload, indent=2))
+
+    if errors:
+        return 1
     if args.expect == "any":
         return 0
     if args.expect == "real" and all(mode == "real" for mode in modes.values()):

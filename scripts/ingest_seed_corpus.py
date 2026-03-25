@@ -6,7 +6,6 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 from services.api.routes.ingest import ingest_documents
 from services.orchestrator.state import IngestRequest
 
-
 if __name__ == "__main__":
     docs = [
         {

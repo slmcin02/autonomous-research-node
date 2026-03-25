@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import math
-import os
 
+from services.config import get_settings
 from services.orchestrator.state import EvidencePacket
 from services.retrieval.hybrid_components import tokenize
 
@@ -32,14 +32,13 @@ def rerank(query: str, packets: list[EvidencePacket]) -> list[EvidencePacket]:
     if not packets:
         return []
 
-    model_name = os.getenv("ARN_RERANK_MODEL", "cross-encoder/ms-marco-MiniLM-L-12-v2")
-    min_lexical_score = float(os.getenv("ARN_RERANK_MIN_LEXICAL_SCORE", "0.15"))
+    cfg = get_settings()
     cross_encoder_scores: list[float] | None = None
-    if os.getenv("ARN_USE_REAL_RERANK", "true").lower() == "true":
+    if cfg.use_real_rerank:
         try:
             from sentence_transformers import CrossEncoder
 
-            model = CrossEncoder(model_name)
+            model = CrossEncoder(cfg.rerank_model)
             pairs = [[query, p.text] for p in packets]
             predicted = model.predict(pairs)
             candidate = [float(v) for v in predicted]
@@ -55,7 +54,7 @@ def rerank(query: str, packets: list[EvidencePacket]) -> list[EvidencePacket]:
             packet.score = (0.75 * cross_encoder_scores[idx]) + (0.25 * lexical)
         else:
             packet.score = (0.3 * base_score) + (0.7 * lexical)
-        if lexical < min_lexical_score:
+        if lexical < cfg.rerank_min_lexical_score:
             packet.score *= 0.35
 
     return sorted(packets, key=lambda x: x.score, reverse=True)

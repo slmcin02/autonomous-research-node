@@ -54,7 +54,12 @@ def test_graphiti_runtime_uses_configured_endpoints(monkeypatch):
     calls = adapter._client.calls
 
     assert ("GET", "/healthz", None) in calls
-    assert ("POST", "/v2/edges", {"source": "a", "relation": "supports", "destination": "b", "provenance": "test", "group_id": "g1"}) in calls
+    expected_edges_call = (
+        "POST",
+        "/v2/edges",
+        {"source": "a", "relation": "supports", "destination": "b", "provenance": "test", "group_id": "g1"},
+    )
+    assert expected_edges_call in calls
     assert ("POST", "/v2/search/related", {"entity": "a", "group_id": "g1"}) in calls
 
 
@@ -62,7 +67,7 @@ def test_mem0_strict_startup_requires_valid_config(monkeypatch):
     monkeypatch.setenv("ARN_MEM0_ENABLED", "true")
     monkeypatch.setenv("ARN_MEM0_STRICT_STARTUP", "true")
     monkeypatch.delenv("ARN_MEM0_CONFIG_JSON", raising=False)
-    with pytest.raises(ValueError):
+    with pytest.raises(RuntimeError):
         Mem0Client("./missing/mem0.json")
 
 

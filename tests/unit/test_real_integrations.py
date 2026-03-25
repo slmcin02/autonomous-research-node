@@ -1,8 +1,10 @@
 from pathlib import Path
 
+import pytest
+
 from services.causal import dowhy_runner, econml_runner
 from services.storage.duck import DuckDBClient
-from services.storage.graphiti_client import FallbackGraphAdapter, FalkorGraphAdapter, GraphitiClient
+from services.storage.graphiti_client import FalkorGraphAdapter, FallbackGraphAdapter, GraphitiClient
 from services.storage.lancedb_store import LanceDBStore
 from services.storage.mem0_client import FallbackMemoryAdapter, Mem0Client
 
@@ -31,15 +33,21 @@ def test_graphiti_fallback_adapter_mode():
 
 def test_graphiti_real_mode_attempt_is_explicit(monkeypatch):
     monkeypatch.setenv("ARN_GRAPH_BACKEND", "falkor")
-    client = GraphitiClient("redis://localhost:6379/0")
-    assert client.mode in {"real", "fallback"}
+    try:
+        client = GraphitiClient("redis://localhost:6379/0")
+        assert client.mode == "real"
+    except RuntimeError:
+        assert True
 
 
 def test_graphiti_runtime_mode_attempt_is_explicit(monkeypatch):
     monkeypatch.setenv("ARN_GRAPH_BACKEND", "graphiti")
     monkeypatch.setenv("ARN_GRAPHITI_URL", "http://localhost:8080")
-    client = GraphitiClient("http://localhost:8080")
-    assert client.mode in {"real", "fallback"}
+    try:
+        client = GraphitiClient("http://localhost:8080")
+        assert client.mode == "real"
+    except RuntimeError:
+        assert True
 
 
 def test_mem0_fallback_mode(monkeypatch):
@@ -146,8 +154,8 @@ def test_graph_mode_real_vs_fallback_with_monkeypatch(monkeypatch):
     assert client_real.mode == "real"
 
     monkeypatch.setattr(graph_mod, "FalkorGraphAdapter", lambda path: (_ for _ in ()).throw(RuntimeError("down")))
-    client_fallback = graph_mod.GraphitiClient("redis://localhost:6379/0")
-    assert client_fallback.mode == "fallback"
+    with pytest.raises(RuntimeError):
+        graph_mod.GraphitiClient("redis://localhost:6379/0")
 
 
 def test_graph_special_character_escaping_in_query():

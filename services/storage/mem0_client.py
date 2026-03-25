@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
+
+from services.config import get_settings
 
 
 class MemoryAdapter:
@@ -53,7 +54,8 @@ class FallbackMemoryAdapter(MemoryAdapter):
 
 
 def _load_mem0_config(config_path: str) -> dict | None:
-    raw_json = os.getenv("ARN_MEM0_CONFIG_JSON", "").strip()
+    settings = get_settings()
+    raw_json = settings.mem0_config_json
     if raw_json:
         try:
             return json.loads(raw_json)
@@ -77,17 +79,17 @@ class Mem0Client:
     """Mem0 facade with explicit real/fallback adapter modes."""
 
     def __init__(self, path: str):
-        self.project = os.getenv("ARN_MEM0_PROJECT", "autonomous-research-node")
-        self.default_scope = os.getenv("ARN_MEM0_USER_ID", "default")
+        cfg = get_settings()
+        self.project = cfg.mem0_project
+        self.default_scope = cfg.mem0_user_id
         self.mode = "fallback"
         self.status = "fallback_in_memory"
         self.last_error: str | None = None
-        enable_real = os.getenv("ARN_MEM0_ENABLED", "false").lower() == "true"
-        strict_startup = os.getenv("ARN_MEM0_STRICT_STARTUP", "false").lower() == "true"
 
-        if enable_real:
+        if cfg.mem0_enabled:
             try:
-                if strict_startup and not (_load_mem0_config(path) or (path.endswith(".json") and Path(path).exists())):
+                has_config = bool(_load_mem0_config(path) or (path.endswith(".json") and Path(path).exists()))
+                if cfg.mem0_strict_startup and not has_config:
                     raise ValueError("ARN_MEM0_STRICT_STARTUP=true but no valid Mem0 config is available")
                 self.adapter: MemoryAdapter = Mem0Adapter(path)
                 self.mode = self.adapter.mode
@@ -95,8 +97,8 @@ class Mem0Client:
                 return
             except Exception as exc:
                 self.last_error = str(exc)
-                if strict_startup:
-                    raise
+                if cfg.mem0_strict_startup:
+                    raise RuntimeError(f"Requested real Mem0 startup failed: {exc}") from exc
 
         self.adapter = FallbackMemoryAdapter()
         self.mode = self.adapter.mode
