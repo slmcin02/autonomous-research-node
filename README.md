@@ -43,6 +43,7 @@ python --version  # should report 3.13.x
 python -m pip install -e .[dev]
 make boot-fallback
 make diagnostics-fallback
+make inspect-fallback
 make smoke-fallback
 ```
 
@@ -53,6 +54,7 @@ python --version  # should report 3.13.x
 python -m pip install -e .[dev,retrieval,graph]
 make boot-mixed
 make diagnostics-mixed
+make inspect-mixed
 make smoke-mixed
 ```
 
@@ -63,6 +65,7 @@ python --version  # should report 3.13.x
 python -m pip install -e .[dev,retrieval,graph,memory,causal,observability]
 make boot-real
 make diagnostics-real
+make inspect-real
 make smoke-real
 ```
 
@@ -107,6 +110,11 @@ Each major plane now reports:
 - `last_error`
 - `blocker`
 
+Use `make inspect-fallback` / `make inspect-mixed` / `make inspect-real` to query live runtime diagnostics from `/diagnostics/runtime` and print a summary split into:
+- `real right now`
+- `fallback right now`
+- `misconfigured right now`
+
 The diagnostics are designed to answer: **what is real right now vs fallback right now?**
 
 ## Validation and smoke
@@ -125,6 +133,11 @@ make validate-real
 make smoke-fallback
 make smoke-mixed
 make smoke-real
+
+# HTTP-level smoke against a running API
+make smoke-http-fallback
+make smoke-http-mixed
+make smoke-http-real
 ```
 
 ## CI/CD
