@@ -135,7 +135,7 @@ jobs:
       - name: Install deps
         run: python -m pip install -e .[dev]
       - name: Run Python 3.14 audit lane
-        run: python scripts/python314_audit.py --output python314-audit-report.json
+        run: python scripts/python314_audit.py --output python314-audit-report.json --extras retrieval,graph,memory,causal,observability
       - name: Upload Python 3.14 audit artifacts
         uses: actions/upload-artifact@v4
         if: always()
@@ -146,3 +146,5 @@ jobs:
             python314-lint.log
             python314-tests.log
             python314-validate-fallback.log
+            python314-extra-*-install.log
+            python314-extra-*-runtime-*.log

@@ -8,13 +8,30 @@
   1. lint passes,
   2. unit/e2e tests pass,
   3. fallback validation passes,
-  4. dependency classification has no `blocked` or unresolved `uncertain` entries.
+  4. each optional extra group (`retrieval`, `graph`, `memory`, `causal`, `observability`) is `confirmed_good`,
+  5. dependency classification has no unresolved `blocked` or `uncertain` entries.
 
-## CI lane
+## CI lanes
+
+### Fast telemetry in main CI
 
 - Workflow: `.github/workflows/ci.yml`
 - Job: `python314-audit`
 - Behavior: `continue-on-error: true` (non-blocking telemetry lane)
+- Coverage:
+  - core lint/tests/fallback validation,
+  - optional extra audit for all tracked groups,
+  - JSON report + per-group install/runtime logs.
+
+### Manual deep optional-extras audit
+
+- Workflow: `.github/workflows/python314-optional-extras-audit.yml`
+- Trigger: `workflow_dispatch`
+- Behavior: non-blocking matrix over `retrieval`, `graph`, `memory`, `causal`, `observability`
+- Coverage:
+  - installs one optional extra per matrix job on Python 3.14,
+  - runs per-group runtime import/adaptor smoke checks,
+  - uploads per-group report and logs.
 
 ## Audit artifact
 
@@ -25,13 +42,25 @@ The lane emits `python314-audit-report.json` with:
   - `confirmed_good`
   - `uncertain`
   - `blocked`
+- optional extras per-group audit result (`optional_extras_audit.results`), including:
+  - `status` per group (`confirmed_good`, `uncertain`, `blocked`)
+  - `blockers`
+  - `failing_package` when pip resolution/install fails
+  - exact log file for install and runtime step failures
 - blockers summary
-- promotion recommendation (`keep_python_3_13` or `candidate_for_python_3_14`)
+- promotion recommendation (`keep_python_3_13` or `ready_to_consider_python_3_14`)
 
-Auxiliary logs are also uploaded:
+Common logs:
 - `python314-lint.log`
 - `python314-tests.log`
 - `python314-validate-fallback.log`
+- `python314-extra-<group>-install.log`
+- `python314-extra-<group>-runtime-<n>.log`
+
+## Current decision rule
+
+- Keep **Python 3.13** as official baseline until every tracked optional extra group is `confirmed_good` and blockers are cleared.
+- If any group is `uncertain` or `blocked`, recommendation must stay `keep_python_3_13`.
 
 ## Contributor recommendation
 

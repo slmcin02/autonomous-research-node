@@ -1,0 +1,37 @@
+name: Python 3.14 Optional Extras Audit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  optional-extra-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        extra: [retrieval, graph, memory, causal, observability]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+      - name: Install base dev deps
+        run: python -m pip install -e .[dev]
+      - name: Run per-extra Python 3.14 audit
+        run: |
+          python scripts/python314_audit.py \
+            --skip-core-checks \
+            --extras "${{ matrix.extra }}" \
+            --output "python314-audit-${{ matrix.extra }}.json"
+      - name: Upload per-extra artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python314-extra-${{ matrix.extra }}-audit-output
+          path: |
+            python314-audit-${{ matrix.extra }}.json
+            python314-extra-${{ matrix.extra }}-install.log
+            python314-extra-${{ matrix.extra }}-runtime-*.log
