@@ -1,7 +1,8 @@
 .PHONY: install dev test lint ingest smoke \
 	validate-fallback validate-real validate-any diagnostics diagnostics-fallback diagnostics-mixed diagnostics-real \
+	inspect-runtime inspect-fallback inspect-mixed inspect-real \
 	boot-fallback boot-mixed boot-real down-stack \
-	smoke-fallback smoke-mixed smoke-real
+	smoke-fallback smoke-mixed smoke-real smoke-http-fallback smoke-http-mixed smoke-http-real
 
 install:
 	python -m pip install -e .[dev]
@@ -42,6 +43,18 @@ diagnostics-mixed:
 diagnostics-real:
 	python scripts/runtime_stack.py diagnostics --mode real
 
+inspect-runtime:
+	python scripts/runtime_stack.py inspect --mode fallback
+
+inspect-fallback:
+	python scripts/runtime_stack.py inspect --mode fallback
+
+inspect-mixed:
+	python scripts/runtime_stack.py inspect --mode mixed
+
+inspect-real:
+	python scripts/runtime_stack.py inspect --mode real
+
 boot-fallback:
 	python scripts/runtime_stack.py boot --mode fallback
 
@@ -62,3 +75,12 @@ smoke-mixed:
 
 smoke-real:
 	python scripts/runtime_stack.py smoke --mode real
+
+smoke-http-fallback:
+	python scripts/runtime_smoke.py --mode fallback
+
+smoke-http-mixed:
+	python scripts/runtime_smoke.py --mode mixed
+
+smoke-http-real:
+	python scripts/runtime_smoke.py --mode real

@@ -73,6 +73,20 @@ jobs:
           ARN_MEM0_ENABLED: 'false'
           ARN_LANGFUSE_ENABLED: 'false'
         run: python scripts/validate_integrations.py --expect any | tee validate-any.json
+      - name: Runtime diagnostics smoke payload
+        env:
+          ARN_USE_REAL_EMBEDDINGS: 'false'
+          ARN_USE_REAL_RERANK: 'false'
+          ARN_GRAPH_BACKEND: 'auto'
+          ARN_GRAPH_PATH: './data/graph/fallback'
+          ARN_MEM0_ENABLED: 'false'
+          ARN_LANGFUSE_ENABLED: 'false'
+        run: |
+          python -m uvicorn services.api.main:app --host 127.0.0.1 --port 8000 &
+          APP_PID=$!
+          trap "kill $APP_PID" EXIT
+          python scripts/runtime_smoke.py --mode fallback --base-url http://127.0.0.1:8000 | tee smoke-fallback.json
+          python scripts/runtime_stack.py inspect --mode fallback --json | tee inspect-fallback.json
       - name: Upload fallback validation artifact
         uses: actions/upload-artifact@v4
         if: always()
@@ -81,3 +95,5 @@ jobs:
           path: |
             validate-fallback.json
             validate-any.json
+            smoke-fallback.json
+            inspect-fallback.json
