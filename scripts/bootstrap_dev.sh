@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+python - <<'PY'
+import sys
+if sys.version_info < (3, 13):
+    raise SystemExit("Python 3.13+ is required for bootstrap_dev.sh")
+PY
+
 MODE="${1:-fallback}"
 case "$MODE" in
   fallback)
