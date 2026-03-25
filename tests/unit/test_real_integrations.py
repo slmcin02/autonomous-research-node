@@ -29,8 +29,16 @@ def test_graphiti_fallback_adapter_mode():
     assert client.mode == "fallback"
 
 
-def test_graphiti_real_mode_attempt_is_explicit():
+def test_graphiti_real_mode_attempt_is_explicit(monkeypatch):
+    monkeypatch.setenv("ARN_GRAPH_BACKEND", "falkor")
     client = GraphitiClient("redis://localhost:6379/0")
+    assert client.mode in {"real", "fallback"}
+
+
+def test_graphiti_runtime_mode_attempt_is_explicit(monkeypatch):
+    monkeypatch.setenv("ARN_GRAPH_BACKEND", "graphiti")
+    monkeypatch.setenv("ARN_GRAPHITI_URL", "http://localhost:8080")
+    client = GraphitiClient("http://localhost:8080")
     assert client.mode in {"real", "fallback"}
 
 
@@ -67,13 +75,23 @@ def test_causal_real_path_is_explicit(monkeypatch):
             "estimate": 1.0,
             "estimator_name": "dowhy",
             "confidence_interval": [0.9, 1.1],
+            "sample_size": 100,
+            "confounders": ["x1"],
             "refutation_results": "ok",
         },
     )
     monkeypatch.setattr(
         econml_runner,
         "_run_econml",
-        lambda **kwargs: {"model": "econml", "ate": 1.0, "cate_min": 0.5, "cate_max": 1.5},
+        lambda **kwargs: {
+            "model": "econml",
+            "ate": 1.0,
+            "ate_interval": [0.9, 1.1],
+            "cate_min": 0.5,
+            "cate_max": 1.5,
+            "feature_columns": ["x1"],
+            "sample_size": 100,
+        },
     )
     ate = dowhy_runner.estimate_effect("treatment", "outcome")
     hte = econml_runner.estimate_heterogeneous_effect()
@@ -122,6 +140,7 @@ def test_graph_mode_real_vs_fallback_with_monkeypatch(monkeypatch):
         def search_related(self, entity):
             return []
 
+    monkeypatch.setenv("ARN_GRAPH_BACKEND", "falkor")
     monkeypatch.setattr(graph_mod, "FalkorGraphAdapter", lambda path: _FakeReal())
     client_real = graph_mod.GraphitiClient("redis://localhost:6379/0")
     assert client_real.mode == "real"
