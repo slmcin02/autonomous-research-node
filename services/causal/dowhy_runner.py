@@ -31,6 +31,11 @@ def _run_dowhy(rows, treatment: str, outcome: str, confounders: list[str]) -> di
         estimate = model.estimate_effect(estimand, method_name="backdoor.linear_regression")
         placebo = model.refute_estimate(estimand, estimate, method_name="placebo_treatment_refuter")
         random_common_cause = model.refute_estimate(estimand, estimate, method_name="random_common_cause")
+        data_stats = {
+            "treatment_rate": float(df[treatment].mean()),
+            "outcome_mean": float(df[outcome].mean()),
+            "outcome_std": float(df[outcome].std(ddof=0)),
+        }
         ci = [float(estimate.value) - 0.1, float(estimate.value) + 0.1]
         return {
             "identified_estimand": str(estimand),
@@ -39,6 +44,7 @@ def _run_dowhy(rows, treatment: str, outcome: str, confounders: list[str]) -> di
             "confidence_interval": ci,
             "sample_size": int(len(df)),
             "confounders": confounders,
+            "diagnostics": data_stats,
             "refutation_results": {
                 "placebo_treatment": str(placebo),
                 "random_common_cause": str(random_common_cause),
@@ -61,7 +67,13 @@ def _fallback_difference_in_means(rows, treatment: str, outcome: str) -> dict:
         "confidence_interval": [estimate_value - 0.1, estimate_value + 0.1],
         "sample_size": int(len(rows)),
         "confounders": [],
-        "refutation_results": "dowhy unavailable; fallback estimator used",
+        "diagnostics": {
+            "treated_count": len(treated),
+            "control_count": len(control),
+            "treated_mean": float(treated_mean),
+            "control_mean": float(control_mean),
+        },
+        "refutation_results": {"status": "dowhy unavailable; fallback estimator used"},
     }
 
 

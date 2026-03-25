@@ -123,6 +123,32 @@ Retriever returns:
 - retrieval diagnostics
 - which retrieval modes were used
 - optional graph expansion notes
+- rerank diagnostics with lexical validation floor (`ARN_RERANK_MIN_LEXICAL_SCORE`)
+
+## 5a. Graphiti runtime contract
+
+Startup contract:
+- `GET /health` (or `ARN_GRAPHITI_HEALTH_ENDPOINT`)
+- fallback readiness probe `GET /ready` (or `ARN_GRAPHITI_READY_ENDPOINT`)
+- optional strict probe with `ARN_GRAPHITI_STRICT_CONTRACT=true`:
+  - `POST /search/related` (or configured endpoint)
+  - request body: `{ "entity": "__contract_probe__", "group_id": "<group>" }`
+  - valid responses: `list[object]` or `{ "results": list[object] }`
+
+Write contract:
+- `POST /edges` (or `ARN_GRAPHITI_EDGES_ENDPOINT`)
+- body:
+  - `source: str`
+  - `relation: str`
+  - `destination: str`
+  - `provenance: str`
+  - `group_id: str`
+
+Search contract:
+- `POST /search/related` (or `ARN_GRAPHITI_SEARCH_RELATED_ENDPOINT`)
+- body:
+  - `entity: str`
+  - `group_id: str`
 
 ## 6. Formal verification contract
 Input:
@@ -151,4 +177,5 @@ Output:
 - estimator_name
 - confidence_interval
 - refutation_results
+- diagnostics
 - notes

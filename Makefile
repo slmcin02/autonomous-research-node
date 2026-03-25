@@ -1,4 +1,4 @@
-.PHONY: install dev test ingest smoke
+.PHONY: install dev test ingest smoke validate-fallback validate-real
 
 install:
 	python -m pip install -e .[dev]
@@ -14,3 +14,9 @@ ingest:
 
 smoke:
 	python scripts/smoke_test.py
+
+validate-fallback:
+	python scripts/validate_integrations.py --expect fallback
+
+validate-real:
+	python scripts/validate_integrations.py --expect real

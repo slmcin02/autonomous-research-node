@@ -85,11 +85,29 @@ class GraphitiRuntimeAdapter(GraphAdapter):
             headers["Authorization"] = f"Bearer {api_key}"
         self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=10.0, headers=headers)
         self.group_id = group_id
+        self.health_endpoint = os.getenv("ARN_GRAPHITI_HEALTH_ENDPOINT", "/health")
+        self.ready_endpoint = os.getenv("ARN_GRAPHITI_READY_ENDPOINT", "/ready")
+        self.edges_endpoint = os.getenv("ARN_GRAPHITI_EDGES_ENDPOINT", "/edges")
+        self.search_related_endpoint = os.getenv("ARN_GRAPHITI_SEARCH_RELATED_ENDPOINT", "/search/related")
+        self.strict_contract = os.getenv("ARN_GRAPHITI_STRICT_CONTRACT", "false").lower() == "true"
         # Connectivity check.
-        health = self._client.get("/health")
+        health = self._client.get(self.health_endpoint)
         if health.status_code >= 400:
-            ready = self._client.get("/ready")
+            ready = self._client.get(self.ready_endpoint)
             ready.raise_for_status()
+        if self.strict_contract:
+            self._validate_contract()
+
+    def _validate_contract(self) -> None:
+        response = self._client.post(
+            self.search_related_endpoint,
+            json={"entity": "__contract_probe__", "group_id": self.group_id},
+        )
+        response.raise_for_status()
+        data = response.json()
+        valid = isinstance(data, list) or (isinstance(data, dict) and isinstance(data.get("results"), list))
+        if not valid:
+            raise ValueError("Graphiti contract probe failed: expected list or {results: list}")
 
     def add_edge(self, src: str, rel: str, dst: str, provenance: str) -> None:
         payload = {
@@ -99,11 +117,11 @@ class GraphitiRuntimeAdapter(GraphAdapter):
             "provenance": provenance,
             "group_id": self.group_id,
         }
-        response = self._client.post("/edges", json=payload)
+        response = self._client.post(self.edges_endpoint, json=payload)
         response.raise_for_status()
 
     def search_related(self, entity: str) -> list[dict]:
-        response = self._client.post("/search/related", json={"entity": entity, "group_id": self.group_id})
+        response = self._client.post(self.search_related_endpoint, json={"entity": entity, "group_id": self.group_id})
         response.raise_for_status()
         data = response.json()
         if isinstance(data, dict) and isinstance(data.get("results"), list):
@@ -147,6 +165,9 @@ class GraphitiClient:
     def __init__(self, path: str):
         self.adapter: GraphAdapter
         self.mode = "fallback"
+        self.backend = "in_memory"
+        self.status = "fallback_in_memory"
+        self.last_error: str | None = None
 
         backend = os.getenv("ARN_GRAPH_BACKEND", "auto").lower().strip()
         graphiti_url = os.getenv("ARN_GRAPHITI_URL", "").strip()
@@ -164,12 +185,17 @@ class GraphitiClient:
             try:
                 self.adapter = factory()
                 self.mode = self.adapter.mode
+                self.backend = self.adapter.backend
+                self.status = f"{self.mode}_{self.backend}"
                 return
-            except Exception:
+            except Exception as exc:
+                self.last_error = str(exc)
                 continue
 
         self.adapter = FallbackGraphAdapter()
         self.mode = self.adapter.mode
+        self.backend = self.adapter.backend
+        self.status = f"{self.mode}_{self.backend}"
 
     def add_edge(self, src: str, rel: str, dst: str, provenance: str) -> None:
         self.adapter.add_edge(src, rel, dst, provenance)
