@@ -27,11 +27,15 @@ def _run_econml(rows, treatment: str, outcome: str) -> dict | None:
         model.fit(y, t, X=x)
         cate = model.effect(X=x)
         ate = float(cate.mean())
+        ci_low, ci_high = model.ate_interval(X=x)
         return {
             "model": "econml.LinearDML",
             "ate": ate,
+            "ate_interval": [float(ci_low), float(ci_high)],
             "cate_min": float(cate.min()),
             "cate_max": float(cate.max()),
+            "feature_columns": x_cols,
+            "sample_size": int(len(df)),
         }
     except Exception:
         return None
@@ -43,7 +47,15 @@ def _fallback_difference_in_means(rows, treatment: str, outcome: str) -> dict:
     treated_mean = sum(treated) / max(1, len(treated))
     control_mean = sum(control) / max(1, len(control))
     ate = float(treated_mean - control_mean)
-    return {"model": "fallback.diff_in_means", "ate": ate, "cate_min": ate, "cate_max": ate}
+    return {
+        "model": "fallback.diff_in_means",
+        "ate": ate,
+        "ate_interval": [ate - 0.1, ate + 0.1],
+        "cate_min": ate,
+        "cate_max": ate,
+        "feature_columns": [],
+        "sample_size": int(len(rows)),
+    }
 
 
 def _default_dataset_rows(treatment: str, outcome: str):

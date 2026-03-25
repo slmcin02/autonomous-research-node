@@ -5,7 +5,7 @@ from typing import Any
 
 from services.orchestrator.state import EvidencePacket
 from services.retrieval.embeddings import EmbeddingProviderFactory, LocalHashEmbeddingProvider
-from services.retrieval.hybrid_components import LanceFTSRetriever, LanceVectorRetriever, RankFusion
+from services.retrieval.hybrid_components import InMemoryBM25, LanceFTSRetriever, LanceVectorRetriever, RankFusion
 from services.retrieval.rerank import rerank
 from services.storage.provenance import now_iso, stable_id
 
@@ -48,7 +48,7 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
     def retrieval_modes(self) -> dict[str, str]:
         return {
             "backend": "lancedb",
-            "embedding": self.embedder.mode,
+            "embedding": f"{self.embedder.mode}:{getattr(self.embedder, 'provider', 'unknown')}",
             "dense": "lancedb_vector",
             "lexical": "lancedb_fts",
             "fusion": "rrf",
@@ -130,12 +130,13 @@ class FallbackRetrievalAdapter(RetrievalAdapter):
     def __init__(self):
         self.embedder = LocalHashEmbeddingProvider()
         self._packets: list[EvidencePacket] = []
+        self._bm25 = InMemoryBM25()
 
     @property
     def retrieval_modes(self) -> dict[str, str]:
         return {
             "backend": "in_memory",
-            "embedding": self.embedder.mode,
+            "embedding": f"{self.embedder.mode}:{getattr(self.embedder, 'provider', 'unknown')}",
             "dense": "na",
             "lexical": "token_overlap",
             "fusion": "na",
@@ -163,15 +164,8 @@ class FallbackRetrievalAdapter(RetrievalAdapter):
         return packets
 
     def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
-        terms = [t.lower() for t in query.split() if t.strip()]
-        scored: list[EvidencePacket] = []
-        for packet in self._packets:
-            overlap = sum(1 for t in terms if t in packet.text.lower())
-            if overlap <= 0:
-                continue
-            packet.score = float(overlap) / max(1, len(terms))
-            scored.append(packet)
-        return rerank(query, sorted(scored, key=lambda x: x.score, reverse=True))[:limit]
+        scored = self._bm25.score(query, self._packets, limit=max(20, limit * 4))
+        return rerank(query, scored)[:limit]
 
 
 class LanceDBStore:

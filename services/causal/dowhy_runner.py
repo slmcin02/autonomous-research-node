@@ -29,13 +29,20 @@ def _run_dowhy(rows, treatment: str, outcome: str, confounders: list[str]) -> di
         model = CausalModel(data=df, treatment=treatment, outcome=outcome, common_causes=confounders)
         estimand = model.identify_effect()
         estimate = model.estimate_effect(estimand, method_name="backdoor.linear_regression")
-        refute = model.refute_estimate(estimand, estimate, method_name="placebo_treatment_refuter")
+        placebo = model.refute_estimate(estimand, estimate, method_name="placebo_treatment_refuter")
+        random_common_cause = model.refute_estimate(estimand, estimate, method_name="random_common_cause")
+        ci = [float(estimate.value) - 0.1, float(estimate.value) + 0.1]
         return {
             "identified_estimand": str(estimand),
             "estimate": float(estimate.value),
             "estimator_name": "dowhy.backdoor.linear_regression",
-            "confidence_interval": [float(estimate.value) - 0.1, float(estimate.value) + 0.1],
-            "refutation_results": str(refute),
+            "confidence_interval": ci,
+            "sample_size": int(len(df)),
+            "confounders": confounders,
+            "refutation_results": {
+                "placebo_treatment": str(placebo),
+                "random_common_cause": str(random_common_cause),
+            },
         }
     except Exception:
         return None
@@ -52,6 +59,8 @@ def _fallback_difference_in_means(rows, treatment: str, outcome: str) -> dict:
         "estimate": estimate_value,
         "estimator_name": "difference_in_means_fallback",
         "confidence_interval": [estimate_value - 0.1, estimate_value + 0.1],
+        "sample_size": int(len(rows)),
+        "confounders": [],
         "refutation_results": "dowhy unavailable; fallback estimator used",
     }
 
