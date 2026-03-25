@@ -64,9 +64,20 @@ jobs:
           ARN_MEM0_ENABLED: 'false'
           ARN_LANGFUSE_ENABLED: 'false'
         run: python scripts/validate_integrations.py --expect fallback | tee validate-fallback.json
+      - name: Validate any-mode diagnostics payload
+        env:
+          ARN_USE_REAL_EMBEDDINGS: 'false'
+          ARN_USE_REAL_RERANK: 'false'
+          ARN_GRAPH_BACKEND: 'auto'
+          ARN_GRAPH_PATH: './data/graph/fallback'
+          ARN_MEM0_ENABLED: 'false'
+          ARN_LANGFUSE_ENABLED: 'false'
+        run: python scripts/validate_integrations.py --expect any | tee validate-any.json
       - name: Upload fallback validation artifact
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: validate-fallback-output
-          path: validate-fallback.json
+          path: |
+            validate-fallback.json
+            validate-any.json
