@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  tests-and-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - name: Install deps
+        run: python -m pip install -e .[dev]
+      - name: Lint
+        run: ruff check services tests scripts
+      - name: Unit and integration tests
+        run: pytest -q
+      - name: Validate fallback mode
+        env:
+          ARN_USE_REAL_EMBEDDINGS: 'false'
+          ARN_USE_REAL_RERANK: 'false'
+          ARN_GRAPH_BACKEND: 'auto'
+          ARN_GRAPH_PATH: './data/graph/fallback'
+          ARN_MEM0_ENABLED: 'false'
+          ARN_LANGFUSE_ENABLED: 'false'
+        run: python scripts/validate_integrations.py --expect fallback

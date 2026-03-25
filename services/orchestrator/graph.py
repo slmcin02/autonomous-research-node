@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from services.config import get_settings
 from services.observability.tracing import trace_event
-from services.config import settings
 from services.orchestrator.nodes import (
     analyst,
     archivist,
@@ -24,6 +24,7 @@ class OrchestratorGraph:
         self.tracer = tracer
 
     def run(self, state: RunState) -> RunState:
+        settings = get_settings()
         self.tracer.start_run(
             run_id=state.run_id,
             payload={
@@ -33,6 +34,13 @@ class OrchestratorGraph:
                     "retrieval": getattr(self.retrieval_store, "mode", "unknown"),
                     "graph": getattr(self.graph_client, "mode", "unknown"),
                     "memory": getattr(self.mem0_client, "mode", "unknown"),
+                    "observability": "real" if getattr(self.tracer, "enabled", False) else "fallback",
+                },
+                "statuses": {
+                    "retrieval": getattr(self.retrieval_store, "mode", "unknown"),
+                    "graph": getattr(self.graph_client, "status", "unknown"),
+                    "memory": getattr(self.mem0_client, "status", "unknown"),
+                    "observability": getattr(self.tracer, "status", "unknown"),
                 },
             },
         )

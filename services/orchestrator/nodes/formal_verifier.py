@@ -1,5 +1,5 @@
-from services.orchestrator.state import RunState
 from services.formal.lean_runner import verify_statement
+from services.orchestrator.state import RunState
 
 
 def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:

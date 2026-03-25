@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 
 import httpx
+
+from services.config import get_settings
 
 
 class GraphAdapter:
@@ -23,8 +24,6 @@ def _cypher_quote(value: str) -> str:
 
 
 class FalkorGraphAdapter(GraphAdapter):
-    """Real graph backend adapter using FalkorDB/FalkorDBLite (RedisGraph protocol)."""
-
     mode = "real"
     backend = "falkor"
 
@@ -72,25 +71,24 @@ class FalkorGraphAdapter(GraphAdapter):
 
 
 class GraphitiRuntimeAdapter(GraphAdapter):
-    """Real Graphiti runtime adapter via HTTP runtime endpoint."""
-
     mode = "real"
     backend = "graphiti"
 
     def __init__(self, base_url: str, api_key: str | None = None, group_id: str = "default"):
         if not base_url:
             raise ValueError("Graphiti base URL is required")
+        cfg = get_settings()
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         self._client = httpx.Client(base_url=base_url.rstrip("/"), timeout=10.0, headers=headers)
         self.group_id = group_id
-        self.health_endpoint = os.getenv("ARN_GRAPHITI_HEALTH_ENDPOINT", "/health")
-        self.ready_endpoint = os.getenv("ARN_GRAPHITI_READY_ENDPOINT", "/ready")
-        self.edges_endpoint = os.getenv("ARN_GRAPHITI_EDGES_ENDPOINT", "/edges")
-        self.search_related_endpoint = os.getenv("ARN_GRAPHITI_SEARCH_RELATED_ENDPOINT", "/search/related")
-        self.strict_contract = os.getenv("ARN_GRAPHITI_STRICT_CONTRACT", "false").lower() == "true"
-        # Connectivity check.
+        self.health_endpoint = cfg.graphiti_health_endpoint
+        self.ready_endpoint = cfg.graphiti_ready_endpoint
+        self.edges_endpoint = cfg.graphiti_edges_endpoint
+        self.search_related_endpoint = cfg.graphiti_search_related_endpoint
+        self.strict_contract = cfg.graphiti_strict_contract
+
         health = self._client.get(self.health_endpoint)
         if health.status_code >= 400:
             ready = self._client.get(self.ready_endpoint)
@@ -110,14 +108,16 @@ class GraphitiRuntimeAdapter(GraphAdapter):
             raise ValueError("Graphiti contract probe failed: expected list or {results: list}")
 
     def add_edge(self, src: str, rel: str, dst: str, provenance: str) -> None:
-        payload = {
-            "source": src,
-            "relation": rel,
-            "destination": dst,
-            "provenance": provenance,
-            "group_id": self.group_id,
-        }
-        response = self._client.post(self.edges_endpoint, json=payload)
+        response = self._client.post(
+            self.edges_endpoint,
+            json={
+                "source": src,
+                "relation": rel,
+                "destination": dst,
+                "provenance": provenance,
+                "group_id": self.group_id,
+            },
+        )
         response.raise_for_status()
 
     def search_related(self, entity: str) -> list[dict]:
@@ -140,8 +140,6 @@ class _Edge:
 
 
 class FallbackGraphAdapter(GraphAdapter):
-    """Temporary fallback adapter for offline/local development only."""
-
     mode = "fallback"
     backend = "in_memory"
 
@@ -163,25 +161,32 @@ class GraphitiClient:
     """Facade for graph plane supporting Graphiti runtime and Falkor paths."""
 
     def __init__(self, path: str):
+        cfg = get_settings()
         self.adapter: GraphAdapter
         self.mode = "fallback"
         self.backend = "in_memory"
         self.status = "fallback_in_memory"
         self.last_error: str | None = None
 
-        backend = os.getenv("ARN_GRAPH_BACKEND", "auto").lower().strip()
-        graphiti_url = os.getenv("ARN_GRAPHITI_URL", "").strip()
-        graphiti_key = os.getenv("ARN_GRAPHITI_API_KEY", "").strip() or None
-        graphiti_group_id = os.getenv("ARN_GRAPHITI_GROUP_ID", "default")
+        strict_requested_real = cfg.graph_backend in {"falkor", "graphiti"}
 
+        graphiti_key = cfg.graphiti_api_key or None
         candidates: list[tuple[str, callable]] = []
-        if backend in {"auto", "graphiti"} and (graphiti_url or path.startswith("graphiti://") or path.startswith("http")):
-            runtime_url = graphiti_url or path.replace("graphiti://", "https://", 1)
-            candidates.append(("graphiti", lambda: GraphitiRuntimeAdapter(runtime_url, graphiti_key, graphiti_group_id)))
-        if backend in {"auto", "falkor"} and (path.startswith("redis://") or path.startswith("rediss://")):
+        if cfg.graph_backend in {"auto", "graphiti"} and (
+            cfg.graphiti_url or path.startswith("graphiti://") or path.startswith(("http://", "https://"))
+        ):
+            runtime_url = cfg.graphiti_url or path.replace("graphiti://", "https://", 1)
+            candidates.append(("graphiti", lambda: GraphitiRuntimeAdapter(runtime_url, graphiti_key, cfg.graphiti_group_id)))
+        if cfg.graph_backend in {"auto", "falkor"} and path.startswith(("redis://", "rediss://")):
             candidates.append(("falkor", lambda: FalkorGraphAdapter(path)))
 
-        for _, factory in candidates:
+        if strict_requested_real and not candidates:
+            raise ValueError(
+                f"Graph backend '{cfg.graph_backend}' requested but configuration is incomplete. "
+                "Check ARN_GRAPH_PATH/ARN_GRAPHITI_URL."
+            )
+
+        for backend_name, factory in candidates:
             try:
                 self.adapter = factory()
                 self.mode = self.adapter.mode
@@ -189,8 +194,11 @@ class GraphitiClient:
                 self.status = f"{self.mode}_{self.backend}"
                 return
             except Exception as exc:
-                self.last_error = str(exc)
+                self.last_error = f"{backend_name}: {exc}"
                 continue
+
+        if strict_requested_real:
+            raise RuntimeError(f"Requested real graph backend '{cfg.graph_backend}' failed startup: {self.last_error}")
 
         self.adapter = FallbackGraphAdapter()
         self.mode = self.adapter.mode

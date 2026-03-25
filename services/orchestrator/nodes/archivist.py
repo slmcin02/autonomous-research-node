@@ -24,7 +24,8 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         for c in state.candidate_claims
     ]
     file = out_dir / f"{archive_id}.json"
-    file.write_text(json.dumps({"run_id": state.run_id, "claims": claims, "node_progress": state.node_progress}, indent=2), encoding="utf-8")
+    payload = {"run_id": state.run_id, "claims": claims, "node_progress": state.node_progress}
+    file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     if tracer is not None:
         tracer.trace("storage:archive_write", {"run_id": state.run_id, "archive_id": archive_id, "path": str(file)})
     state.archive_id = archive_id

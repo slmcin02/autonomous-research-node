@@ -1,3 +1,5 @@
+import pytest
+
 from services.storage.graphiti_client import GraphitiClient
 
 
@@ -21,8 +23,15 @@ def test_graphiti_runtime_real_mode_when_adapter_initializes(monkeypatch):
     assert client.mode == "real"
 
 
-def test_graphiti_runtime_fallback_when_adapter_fails(monkeypatch):
+def test_graphiti_runtime_forced_mode_fails_fast_when_adapter_fails(monkeypatch):
     monkeypatch.setenv("ARN_GRAPH_BACKEND", "graphiti")
+    monkeypatch.setenv("ARN_GRAPHITI_URL", "http://graphiti.local")
+    with pytest.raises(RuntimeError):
+        GraphitiClient("http://graphiti.local")
+
+
+def test_graph_auto_mode_still_falls_back(monkeypatch):
+    monkeypatch.setenv("ARN_GRAPH_BACKEND", "auto")
     monkeypatch.setenv("ARN_GRAPHITI_URL", "http://graphiti.local")
     client = GraphitiClient("http://graphiti.local")
     assert client.mode == "fallback"
