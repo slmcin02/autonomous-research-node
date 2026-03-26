@@ -50,7 +50,10 @@ The lane emits `python314-audit-report.json` with:
   - `blocker_type` (`install` vs `runtime`)
   - `blocker_details` with machine-readable root-cause hints:
     - `failing_requirement`
+    - `failing_command_or_step`
     - `resolver_detail`
+    - `blocker_family` (`dowhy`, `econml`, `pandas`, `transitive_dependency_mismatch`, `build_runtime_incompatibility`, `version_specifier_issue`)
+    - `blocker_origin` (`temporary_ecosystem_lag` vs `repo_local_or_unknown`)
     - `likely_cause`
     - `ecosystem_lag_likely` vs `repo_local_issue_likely`
   - exact log file for install and runtime step failures
@@ -83,13 +86,17 @@ Treat Python 3.14 lane output as readiness telemetry, not as baseline promotion.
 - **Root cause classification:** install-time dependency blocker (not runtime-only).
 - **Exact failing command:** `python -m pip install -e .[causal]`.
 - **Exact failing requirement:** `dowhy>=0.12`.
+- **Exact failing resolver step:** `python_requires_filtering`.
 - **Observed resolver evidence:** rejected versions can include entries such as `0.14 Requires-Python >=3.9,<3.14`, which excludes Python 3.14.
 - **Audit payload fields to inspect:**
   - `failing_package`
   - `failing_package_name`
   - `failing_specifier`
   - `failing_command_step`
+  - `failing_command_or_step`
   - `failing_resolver_step`
+  - `blocker_family`
+  - `blocker_origin`
   - `resolver_rejected_versions`
   - `blocker_type` (`install` vs `runtime`)
   - `likely_cause` + `ecosystem_lag_likely` / `repo_local_issue_likely`

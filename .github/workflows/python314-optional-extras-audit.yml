@@ -40,13 +40,17 @@ jobs:
 
           if extra == "causal":
               details = result.get("blocker_details") or {}
+              Path("python314-causal-blocker-details.json").write_text(json.dumps(details, indent=2) + "\n")
               lines = [
                   "causal_python314_status=" + str(result.get("status")),
                   "blocker_type=" + str(result.get("blocker_type")),
+                  "blocker_family=" + str(result.get("blocker_family")),
+                  "blocker_origin=" + str(result.get("blocker_origin")),
                   "failing_package=" + str(result.get("failing_package")),
                   "failing_package_name=" + str(details.get("failing_package_name")),
                   "failing_specifier=" + str(details.get("failing_specifier")),
                   "failing_step=" + str(result.get("failing_step")),
+                  "failing_command_or_step=" + str(details.get("failing_command_or_step")),
                   "resolver_step=" + str(details.get("failing_resolver_step")),
                   "likely_cause=" + str(details.get("likely_cause")),
               ]
@@ -73,4 +77,5 @@ jobs:
           name: python314-extra-causal-focused-output
           path: |
             python314-causal-blocker.txt
+            python314-causal-blocker-details.json
             python314-causal-install.log
