@@ -12,6 +12,7 @@ from services.orchestrator.nodes import (
     planner,
     retriever,
 )
+from services.orchestrator.research_artifacts import build_run_metadata
 from services.orchestrator.state import RunState
 
 
@@ -25,23 +26,52 @@ class OrchestratorGraph:
 
     def run(self, state: RunState) -> RunState:
         settings = get_settings()
+        mode_summary = {
+            "retrieval": {
+                "mode": getattr(self.retrieval_store, "mode", "unknown"),
+                "backend": getattr(self.retrieval_store, "backend", "unknown"),
+            },
+            "graph": {
+                "mode": getattr(self.graph_client, "mode", "unknown"),
+                "backend": getattr(self.graph_client, "backend", "unknown"),
+            },
+            "memory": {
+                "mode": getattr(self.mem0_client, "mode", "unknown"),
+                "backend": getattr(self.mem0_client, "backend", "unknown"),
+            },
+            "observability": {
+                "mode": "real" if getattr(self.tracer, "enabled", False) else "fallback",
+                "backend": getattr(self.tracer, "backend", "fallback_tracer"),
+            },
+        }
+        state.run_metadata = build_run_metadata(
+            run_id=state.run_id,
+            query=state.user_query,
+            project_id=state.project_id,
+            mode_summary=mode_summary,
+            config_snapshot={
+                "artifacts_dir": settings.artifacts_dir,
+                "graph_backend": settings.graph_backend,
+                "embed_provider": settings.embed_provider,
+                "use_real_embeddings": settings.use_real_embeddings,
+                "use_real_rerank": settings.use_real_rerank,
+                "mem0_enabled": settings.mem0_enabled,
+                "langfuse_enabled": settings.langfuse_enabled,
+            },
+        )
         self.tracer.start_run(
             run_id=state.run_id,
             payload={
                 "query": state.user_query,
                 "project_id": state.project_id,
-                "modes": {
-                    "retrieval": getattr(self.retrieval_store, "mode", "unknown"),
-                    "graph": getattr(self.graph_client, "mode", "unknown"),
-                    "memory": getattr(self.mem0_client, "mode", "unknown"),
-                    "observability": "real" if getattr(self.tracer, "enabled", False) else "fallback",
-                },
+                "modes": {plane: info.get("mode", "unknown") for plane, info in mode_summary.items()},
                 "statuses": {
                     "retrieval": getattr(self.retrieval_store, "mode", "unknown"),
                     "graph": getattr(self.graph_client, "status", "unknown"),
                     "memory": getattr(self.mem0_client, "status", "unknown"),
                     "observability": getattr(self.tracer, "status", "unknown"),
                 },
+                "run_metadata": state.run_metadata,
             },
         )
         memory = self.mem0_client.recall(state.project_id)

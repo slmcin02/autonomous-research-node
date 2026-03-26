@@ -24,16 +24,27 @@ def run(state: RunState, retrieval_client, graph_client, tracer=None) -> RunStat
 
     evidence_items = []
     for packet in packets[:8]:
+        snippet = packet.text[:280]
+        inclusion_reason = (
+            "High rerank score and lexical relevance"
+            if float(packet.score) >= 0.5
+            else "Included for coverage of alternative/supporting context"
+        )
         evidence_items.append(
             {
                 "evidence_id": packet.evidence_id,
                 "title": packet.title,
-                "text": packet.text,
-                "score": packet.score,
-                "source_id": packet.source_id,
-                "source_type": packet.source_type,
-                "locator": packet.locator,
-                "retrieval_mode": packet.retrieval_mode,
+                "snippet": snippet,
+                "chunk_summary": snippet,
+                "text_length": len(packet.text),
+                "ranking": {"score": packet.score, "retrieval_mode": packet.retrieval_mode},
+                "source": {
+                    "source_id": packet.source_id,
+                    "source_type": packet.source_type,
+                    "locator": packet.locator,
+                    "title": packet.title,
+                },
+                "inclusion_reason": inclusion_reason,
             }
         )
 
@@ -47,12 +58,14 @@ def run(state: RunState, retrieval_client, graph_client, tracer=None) -> RunStat
         "run_id": state.run_id,
         "query": state.user_query,
         "subqueries": list(state.subqueries),
+        "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
         "retrieval_mode": getattr(retrieval_client, "mode", "unknown"),
         "retrieval_components": getattr(retrieval_client, "retrieval_modes", {}),
         "graph_mode": getattr(graph_client, "mode", "unknown"),
         "evidence": evidence_items,
         "graph_context": related,
         "graph_edges_written": graph_edges,
+        "run_metadata": state.run_metadata,
     }
 
     if tracer is not None:

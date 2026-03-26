@@ -43,6 +43,7 @@ class RunState(ModelMixin):
     evidence_package: dict[str, Any] = dict_field()
     synthesis_output: dict[str, Any] = dict_field()
     critique_output: dict[str, Any] = dict_field()
+    run_metadata: dict[str, Any] = dict_field()
 
 
 @dataclass
