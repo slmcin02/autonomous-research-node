@@ -42,6 +42,8 @@ def test_build_report_tracks_optional_group_statuses(monkeypatch, tmp_path):
 
     assert retrieval["status"] == "blocked"
     assert retrieval["failing_package"] == "sentence-transformers"
+    assert retrieval["blocker_type"] == "install"
+    assert retrieval["failing_step"] == "python -m pip install -e .[retrieval]"
     assert graph["status"] == "confirmed_good"
     assert report["promotion_recommendation"] == "keep_python_3_13"
 
@@ -79,3 +81,24 @@ def test_build_report_recommendation_can_be_ready(monkeypatch, tmp_path):
 
     payload = json.loads(output_path.read_text())
     assert payload["optional_extras_audit"]["results"]["graph"]["status"] == "confirmed_good"
+
+
+def test_analyze_install_failure_flags_ecosystem_lag(tmp_path):
+    log_path = tmp_path / "python314-extra-causal-install.log"
+    log_path.write_text(
+        "ERROR: Ignored the following versions that require a different python version: 0.14 Requires-Python >=3.9,<3.14\n"
+        "ERROR: Could not find a version that satisfies the requirement dowhy>=0.12; extra == 'causal'\n"
+        "ERROR: No matching distribution found for dowhy>=0.12; extra == 'causal'\n"
+    )
+
+    details = python314_audit._analyze_install_failure(
+        log_path,
+        ["pandas>=2.2.0", "dowhy>=0.12", "econml>=0.15.0"],
+        install_command="python -m pip install -e .[causal]",
+    )
+
+    assert details["failing_package"] == "dowhy>=0.12"
+    assert details["failing_requirement"] == "dowhy>=0.12; extra == 'causal'"
+    assert details["failing_command_step"] == "python -m pip install -e .[causal]"
+    assert details["likely_cause"] == "temporary_ecosystem_lag"
+    assert details["ecosystem_lag_likely"] is True

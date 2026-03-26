@@ -26,6 +26,18 @@ jobs:
             --skip-core-checks \
             --extras "${{ matrix.extra }}" \
             --output "python314-audit-${{ matrix.extra }}.json"
+      - name: Extract per-extra blocker summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          extra = "${{ matrix.extra }}"
+          report = json.loads(Path(f"python314-audit-{extra}.json").read_text())
+          result = report.get("optional_extras_audit", {}).get("results", {}).get(extra, {})
+          Path(f"python314-{extra}-summary.json").write_text(json.dumps(result, indent=2) + "\n")
+          PY
       - name: Upload per-extra artifacts
         uses: actions/upload-artifact@v4
         if: always()
@@ -33,5 +45,6 @@ jobs:
           name: python314-extra-${{ matrix.extra }}-audit-output
           path: |
             python314-audit-${{ matrix.extra }}.json
+            python314-${{ matrix.extra }}-summary.json
             python314-extra-${{ matrix.extra }}-install.log
             python314-extra-${{ matrix.extra }}-runtime-*.log

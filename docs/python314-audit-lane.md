@@ -46,6 +46,13 @@ The lane emits `python314-audit-report.json` with:
   - `status` per group (`confirmed_good`, `uncertain`, `blocked`)
   - `blockers`
   - `failing_package` when pip resolution/install fails
+  - `failing_step` (exact command/step that failed)
+  - `blocker_type` (`install` vs `runtime`)
+  - `blocker_details` with machine-readable root-cause hints:
+    - `failing_requirement`
+    - `resolver_detail`
+    - `likely_cause`
+    - `ecosystem_lag_likely` vs `repo_local_issue_likely`
   - exact log file for install and runtime step failures
 - blockers summary
 - promotion recommendation (`keep_python_3_13` or `ready_to_consider_python_3_14`)
@@ -66,3 +73,12 @@ Common logs:
 
 Use Python **3.13.x** for day-to-day development and CI expectations.
 Treat Python 3.14 lane output as readiness telemetry, not as baseline promotion.
+
+## Causal extra blocker status (focused)
+
+- **Current state:** `causal` is still **blocked** on Python 3.14 in environments where `dowhy>=0.12` is required.
+- **Root cause classification:** install-time dependency blocker (not a runtime-only blocker).
+- **Typical failing step:** `python -m pip install -e .[causal]`.
+- **Typical failing requirement:** `dowhy>=0.12` with upstream versions excluded by `Requires-Python <3.14`.
+- **Interpretation:** likely temporary ecosystem lag in upstream causal tooling, not a baseline-policy or fallback-mode issue in this repo.
+- **Status flag for this wave:** **partially resolved** (blocker is now explicitly captured with exact machine-readable details), but not fully unblocked until compatible upstream releases are available and pass runtime smoke checks.

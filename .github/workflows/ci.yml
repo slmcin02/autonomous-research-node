@@ -138,6 +138,17 @@ jobs:
         run: python -m pip install -e .[dev]
       - name: Run Python 3.14 audit lane
         run: python scripts/python314_audit.py --output python314-audit-report.json --extras retrieval,graph,memory,causal,observability
+      - name: Extract causal blocker summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("python314-audit-report.json").read_text())
+          causal = report.get("optional_extras_audit", {}).get("results", {}).get("causal", {})
+          Path("python314-causal-summary.json").write_text(json.dumps(causal, indent=2) + "\n")
+          PY
       - name: Upload Python 3.14 audit artifacts
         uses: actions/upload-artifact@v4
         if: always()
@@ -145,6 +156,7 @@ jobs:
           name: python314-audit-output
           path: |
             python314-audit-report.json
+            python314-causal-summary.json
             python314-lint.log
             python314-tests.log
             python314-validate-fallback.log
