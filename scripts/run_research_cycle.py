@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+from services.api.routes.ingest import ingest_documents
+from services.api.routes.runs import create_run, get_run
+from services.orchestrator.state import IngestRequest, RunRequest
+
+DEFAULT_TEXT = (
+    "Treatment adoption improved measured outcomes in comparative studies. "
+    "Secondary evidence suggests meaningful impact and causal effect under constrained conditions."
+)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run an end-to-end autonomous research cycle")
+    parser.add_argument("--query", required=True)
+    parser.add_argument("--project-id", default="fallback-research")
+    parser.add_argument("--seed-doc-id", default="fallback-seed")
+    parser.add_argument("--seed-title", default="Fallback Seed Evidence")
+    parser.add_argument("--seed-text", default=DEFAULT_TEXT)
+    args = parser.parse_args()
+
+    ingest_result = ingest_documents(
+        IngestRequest(
+            documents=[
+                {
+                    "doc_id": args.seed_doc_id,
+                    "title": args.seed_title,
+                    "text": args.seed_text,
+                    "metadata": {"domain": "general", "seeded_by": "scripts/run_research_cycle.py"},
+                }
+            ]
+        )
+    )
+    run = create_run(RunRequest(query=args.query, project_id=args.project_id))
+    state = get_run(run["run_id"])
+
+    payload = {
+        "ingest": ingest_result,
+        "run": run,
+        "run_id": state.get("run_id"),
+        "archive_id": state.get("archive_id"),
+        "node_progress": state.get("node_progress", []),
+        "artifact_paths": state.get("artifact_paths", {}),
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

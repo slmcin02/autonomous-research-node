@@ -18,21 +18,53 @@ def run(state: RunState, retrieval_client, graph_client, tracer=None) -> RunStat
                     "retrieval_modes": getattr(retrieval_client, "retrieval_modes", {}),
                 },
             )
+
     packets = rerank(state.user_query, packets)
     state.evidence_packet_ids = [p.evidence_id for p in packets]
-    if packets:
-        graph_client.add_edge(state.run_id, "supported_by", packets[0].evidence_id, "retrieval")
-        if tracer is not None:
-            tracer.trace(
-                "graph:add_edge",
-                {
-                    "run_id": state.run_id,
-                    "src": state.run_id,
-                    "rel": "supported_by",
-                    "dst": packets[0].evidence_id,
-                    "graph_mode": getattr(graph_client, "mode", "unknown"),
-                    "graph_backend": getattr(graph_client, "backend", "unknown"),
-                },
-            )
+
+    evidence_items = []
+    for packet in packets[:8]:
+        evidence_items.append(
+            {
+                "evidence_id": packet.evidence_id,
+                "title": packet.title,
+                "text": packet.text,
+                "score": packet.score,
+                "source_id": packet.source_id,
+                "source_type": packet.source_type,
+                "locator": packet.locator,
+                "retrieval_mode": packet.retrieval_mode,
+            }
+        )
+
+    graph_edges = []
+    for packet in packets[:3]:
+        graph_client.add_edge(state.run_id, "supported_by", packet.evidence_id, "retrieval")
+        graph_edges.append({"src": state.run_id, "rel": "supported_by", "dst": packet.evidence_id, "provenance": "retrieval"})
+
+    related = graph_client.search_related(state.run_id)
+    state.evidence_package = {
+        "run_id": state.run_id,
+        "query": state.user_query,
+        "subqueries": list(state.subqueries),
+        "retrieval_mode": getattr(retrieval_client, "mode", "unknown"),
+        "retrieval_components": getattr(retrieval_client, "retrieval_modes", {}),
+        "graph_mode": getattr(graph_client, "mode", "unknown"),
+        "evidence": evidence_items,
+        "graph_context": related,
+        "graph_edges_written": graph_edges,
+    }
+
+    if tracer is not None:
+        tracer.trace(
+            "retrieval:evidence_package",
+            {
+                "run_id": state.run_id,
+                "evidence_count": len(evidence_items),
+                "graph_edges_written": len(graph_edges),
+                "graph_related_count": len(related),
+            },
+        )
+
     state.node_progress.append("retriever")
     return state

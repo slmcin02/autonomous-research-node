@@ -1,0 +1,49 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
+    env = os.environ.copy()
+    env["ARN_ARTIFACTS_DIR"] = str(tmp_path / "artifacts")
+    env["ARN_USE_REAL_EMBEDDINGS"] = "false"
+    env["ARN_USE_REAL_RERANK"] = "false"
+    env["ARN_MEM0_ENABLED"] = "false"
+    env["ARN_LANGFUSE_ENABLED"] = "false"
+    env["ARN_DUCKDB_PATH"] = str(tmp_path / "research.duckdb")
+    env["ARN_LANCE_PATH"] = str(tmp_path / "lancedb")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/run_research_cycle.py",
+            "--query",
+            "What effect does treatment cause on outcomes?",
+            "--project-id",
+            "e2e-fallback",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+    payload = json.loads(result.stdout)
+    run_id = payload["run_id"]
+    assert run_id
+
+    artifact_paths = payload["artifact_paths"]
+    required = {"evidence_package", "synthesis", "critique", "final_result", "run_summary"}
+    assert required.issubset(set(artifact_paths.keys()))
+
+    for path in artifact_paths.values():
+        assert Path(path).exists(), f"missing artifact {path}"
+
+    run_summary = json.loads(Path(artifact_paths["run_summary"]).read_text(encoding="utf-8"))
+    assert run_summary["run_id"] == run_id
+    assert run_summary["evidence_count"] >= 1
+    assert "archivist" in run_summary["node_progress"]

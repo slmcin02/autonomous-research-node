@@ -1,0 +1,37 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+
+def _load(path: str) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Inspect archived research run artifacts")
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--artifacts-dir", default="artifacts")
+    args = parser.parse_args()
+
+    run_dir = Path(args.artifacts_dir) / "runs" / args.run_id
+    summary_file = run_dir / "run_summary.json"
+    if not summary_file.exists():
+        raise SystemExit(f"run summary not found: {summary_file}")
+
+    summary = _load(str(summary_file))
+    inspect_payload = {
+        "run_id": summary.get("run_id"),
+        "archive_id": summary.get("archive_id"),
+        "claim_count": summary.get("claim_count"),
+        "evidence_count": summary.get("evidence_count"),
+        "node_progress": summary.get("node_progress"),
+        "artifact_paths": summary.get("artifact_paths"),
+    }
+    print(json.dumps(inspect_payload, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
