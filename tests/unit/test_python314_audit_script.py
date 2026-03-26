@@ -98,7 +98,11 @@ def test_analyze_install_failure_flags_ecosystem_lag(tmp_path):
     )
 
     assert details["failing_package"] == "dowhy>=0.12"
+    assert details["failing_package_name"] == "dowhy"
+    assert details["failing_specifier"] == ">=0.12"
     assert details["failing_requirement"] == "dowhy>=0.12; extra == 'causal'"
     assert details["failing_command_step"] == "python -m pip install -e .[causal]"
+    assert details["failing_resolver_step"] == "python_requires_filtering"
+    assert details["resolver_rejected_versions"] == [{"version": "0.14", "requires_python": ">=3.9,<3.14"}]
     assert details["likely_cause"] == "temporary_ecosystem_lag"
     assert details["ecosystem_lag_likely"] is True

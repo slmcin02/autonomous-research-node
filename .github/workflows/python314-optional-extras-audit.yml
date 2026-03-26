@@ -37,7 +37,25 @@ jobs:
           report = json.loads(Path(f"python314-audit-{extra}.json").read_text())
           result = report.get("optional_extras_audit", {}).get("results", {}).get(extra, {})
           Path(f"python314-{extra}-summary.json").write_text(json.dumps(result, indent=2) + "\n")
+
+          if extra == "causal":
+              details = result.get("blocker_details") or {}
+              lines = [
+                  "causal_python314_status=" + str(result.get("status")),
+                  "blocker_type=" + str(result.get("blocker_type")),
+                  "failing_package=" + str(result.get("failing_package")),
+                  "failing_package_name=" + str(details.get("failing_package_name")),
+                  "failing_specifier=" + str(details.get("failing_specifier")),
+                  "failing_step=" + str(result.get("failing_step")),
+                  "resolver_step=" + str(details.get("failing_resolver_step")),
+                  "likely_cause=" + str(details.get("likely_cause")),
+              ]
+              Path("python314-causal-blocker.txt").write_text("\n".join(lines) + "\n")
           PY
+      - name: Preserve causal install log shortcut
+        if: always() && matrix.extra == 'causal'
+        run: |
+          test -f python314-extra-causal-install.log && cp python314-extra-causal-install.log python314-causal-install.log || true
       - name: Upload per-extra artifacts
         uses: actions/upload-artifact@v4
         if: always()
@@ -48,3 +66,11 @@ jobs:
             python314-${{ matrix.extra }}-summary.json
             python314-extra-${{ matrix.extra }}-install.log
             python314-extra-${{ matrix.extra }}-runtime-*.log
+      - name: Upload causal-focused artifacts
+        uses: actions/upload-artifact@v4
+        if: always() && matrix.extra == 'causal'
+        with:
+          name: python314-extra-causal-focused-output
+          path: |
+            python314-causal-blocker.txt
+            python314-causal-install.log

@@ -135,10 +135,14 @@ def _analyze_install_failure(log_path: Path, requested_requirements: list[str], 
     details: dict[str, Any] = {
         "kind": "install_blocker",
         "failing_package": None,
+        "failing_package_name": None,
+        "failing_specifier": None,
         "failing_requirement": None,
         "failing_command_step": install_command,
+        "failing_resolver_step": "dependency_resolution",
         "resolver_detail": None,
         "resolver_versions_considered": None,
+        "resolver_rejected_versions": [],
         "likely_cause": "unknown",
         "ecosystem_lag_likely": False,
         "repo_local_issue_likely": False,
@@ -163,13 +167,32 @@ def _analyze_install_failure(log_path: Path, requested_requirements: list[str], 
         if " (from " in failing_requirement:
             failing_requirement = failing_requirement.split(" (from ", 1)[0].strip()
         details["failing_requirement"] = failing_requirement
-        details["failing_package"] = failing_requirement.split(";")[0].split()[0].strip()
+        requirement_token = failing_requirement.split(";")[0].strip()
+        details["failing_package"] = requirement_token
+        try:
+            parsed_requirement = Requirement(requirement_token)
+            details["failing_package_name"] = parsed_requirement.name
+            details["failing_specifier"] = str(parsed_requirement.specifier) or None
+        except Exception:
+            details["failing_package_name"] = requirement_token.split()[0].strip()
 
     if ignored_versions_match:
-        details["resolver_detail"] = (
-            "upstream python constraints rejected available versions: "
-            + ignored_versions_match.group(1).strip()
+        ignored_versions_raw = ignored_versions_match.group(1).strip()
+        details["resolver_detail"] = f"upstream python constraints rejected versions: {ignored_versions_raw}"
+        details["failing_resolver_step"] = "python_requires_filtering"
+        rejected_versions: list[dict[str, str]] = []
+        matches = re.finditer(
+            r"([^\s,]+)\s+Requires-Python\s+(.+?)(?=,\s*[^\s,]+\s+Requires-Python|$)",
+            ignored_versions_raw,
         )
+        for version_match in matches:
+            rejected_versions.append(
+                {
+                    "version": version_match.group(1).strip(),
+                    "requires_python": version_match.group(2).strip(),
+                }
+            )
+        details["resolver_rejected_versions"] = rejected_versions
     elif from_versions_match:
         details["resolver_detail"] = "available versions considered by resolver: " + from_versions_match.group(1).strip()
     if from_versions_match:
@@ -178,7 +201,10 @@ def _analyze_install_failure(log_path: Path, requested_requirements: list[str], 
     requested_names = {Requirement(item).name.lower() for item in requested_requirements}
     package = details["failing_package"]
     if package:
-        package_name = Requirement(package).name.lower() if any(ch in package for ch in "<>!=") else package.lower()
+        try:
+            package_name = Requirement(package).name.lower() if any(ch in package for ch in "<>!=") else package.lower()
+        except Exception:
+            package_name = package.lower()
         if package_name in requested_names and ignored_versions_match:
             details["likely_cause"] = "temporary_ecosystem_lag"
             details["ecosystem_lag_likely"] = True
