@@ -153,6 +153,16 @@ Each run writes artifacts under `artifacts/runs/<run_id>/`:
 - `final_result.json` (final consolidated result with schema versions + run metadata snapshot)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 
+Artifact schema contract highlights (`artifact_schema_version=2026-03-research-quality-v1`):
+- `evidence_package`: ranked evidence entries with source identifiers, snippet/chunk summary, ranking metadata, inclusion reason, and backend metadata.
+- `synthesis`: explicit findings (`claim`, `evidence_ids`, `confidence`) plus top-level `claims` structure.
+- `critique`: `weaknesses`, `uncertainty_flags`, `missing_evidence`, `low_confidence_claims`, and `contradictions`.
+- `final_result`: consolidated claims + `artifact_schema_versions` + run reproducibility snapshot.
+- `run_summary`: deterministic run metadata snapshot and artifact index, including generation timestamp.
+
+`scripts/validate_run_artifacts.py` validates per-artifact contracts **and** cross-artifact consistency (run-id alignment, schema-version alignment, and synthesis evidence references).
+`scripts/compare_research_runs.py` now includes both unified diffs and artifact-specific highlights for faster local inspection.
+
 Claim archives continue to be written under `artifacts/claims/<archive_id>.json`.
 
 ### Fallback vs mixed/real behavior for research runs

@@ -38,6 +38,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "run_id": state.run_id,
         "archive_id": archive_id,
         "query": state.user_query,
+        "generated_at_utc": now_iso(),
         "artifact_schema_versions": artifact_versions(),
         "run_metadata": state.run_metadata,
         "claims": claims,
@@ -50,6 +51,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     summary = {
         "run_id": state.run_id,
         "archive_id": archive_id,
+        "generated_at_utc": now_iso(),
         "artifact_schema_versions": artifact_versions(),
         "run_metadata": state.run_metadata,
         "artifact_paths": expected_artifact_paths,

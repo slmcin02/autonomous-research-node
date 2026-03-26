@@ -20,31 +20,39 @@ def run(state: RunState, retrieval_client, graph_client, tracer=None) -> RunStat
             )
 
     packets = rerank(state.user_query, packets)
+    packets = sorted(packets, key=lambda packet: (-float(packet.score), packet.evidence_id))
     state.evidence_packet_ids = [p.evidence_id for p in packets]
 
     evidence_items = []
-    for packet in packets[:8]:
+    for rank, packet in enumerate(packets[:8], start=1):
         snippet = packet.text[:280]
+        score = float(packet.score)
         inclusion_reason = (
             "High rerank score and lexical relevance"
-            if float(packet.score) >= 0.5
+            if score >= 0.5
             else "Included for coverage of alternative/supporting context"
         )
         evidence_items.append(
             {
                 "evidence_id": packet.evidence_id,
+                "rank": rank,
                 "title": packet.title,
                 "snippet": snippet,
                 "chunk_summary": snippet,
                 "text_length": len(packet.text),
-                "ranking": {"score": packet.score, "retrieval_mode": packet.retrieval_mode},
+                "ranking": {"score": score, "retrieval_mode": packet.retrieval_mode},
                 "source": {
+                    "source_identifier": f"{packet.source_type}:{packet.source_id}",
                     "source_id": packet.source_id,
                     "source_type": packet.source_type,
                     "locator": packet.locator,
                     "title": packet.title,
                 },
                 "inclusion_reason": inclusion_reason,
+                "backend_metadata": {
+                    "retrieval_client_mode": getattr(retrieval_client, "mode", "unknown"),
+                    "retrieval_backend": getattr(retrieval_client, "backend", "unknown"),
+                },
             }
         )
 

@@ -24,6 +24,69 @@ def test_incomplete_artifact_bundle_fails_validation() -> None:
         )
 
 
+def test_cross_artifact_reference_mismatch_fails_validation() -> None:
+    with pytest.raises(ValueError, match="unknown evidence_id"):
+        validate_or_raise(
+            {
+                "evidence_package": {
+                    "run_id": "run_x",
+                    "artifact_schema_version": "2026-03-research-quality-v1",
+                    "retrieval_mode": "fallback",
+                    "retrieval_components": {},
+                    "evidence": [
+                        {
+                            "evidence_id": "e1",
+                            "rank": 1,
+                            "source": {"source_id": "s1", "source_type": "doc"},
+                            "snippet": "snippet",
+                            "inclusion_reason": "reason",
+                            "ranking": {"score": 0.8},
+                        }
+                    ],
+                },
+                "synthesis": {
+                    "run_id": "run_x",
+                    "artifact_schema_version": "2026-03-research-quality-v1",
+                    "findings": [{"claim": "A", "evidence_ids": ["missing"], "confidence": 0.7}],
+                    "claims": [{"claim_id": "c1"}],
+                },
+                "critique": {
+                    "run_id": "run_x",
+                    "artifact_schema_version": "2026-03-research-quality-v1",
+                    "weaknesses": [],
+                    "uncertainty_flags": [],
+                    "missing_evidence": [],
+                    "low_confidence_claims": [],
+                    "contradictions": [],
+                },
+                "final_result": {
+                    "run_id": "run_x",
+                    "claims": [],
+                    "run_metadata": {},
+                    "artifact_schema_versions": {
+                        "evidence_package": "2026-03-research-quality-v1",
+                        "synthesis": "2026-03-research-quality-v1",
+                        "critique": "2026-03-research-quality-v1",
+                        "final_result": "2026-03-research-quality-v1",
+                        "run_summary": "2026-03-research-quality-v1",
+                    },
+                },
+                "run_summary": {
+                    "run_id": "run_x",
+                    "artifact_paths": {
+                        "evidence_package": "a",
+                        "synthesis": "b",
+                        "critique": "c",
+                        "final_result": "d",
+                        "run_summary": "e",
+                    },
+                    "run_metadata": {},
+                    "generated_at_utc": "2026-03-26T00:00:00+00:00",
+                },
+            }
+        )
+
+
 def test_compare_runs_reports_changes() -> None:
     artifact_paths = {
         "evidence_package": "x",
@@ -33,16 +96,53 @@ def test_compare_runs_reports_changes() -> None:
         "run_summary": "m",
     }
     left = {
-        "evidence_package": {"run_id": "left", "evidence": [{"evidence_id": "e1"}]},
-        "synthesis": {"run_id": "left", "findings": [{"claim": "A", "evidence_ids": ["e1"]}]},
-        "critique": {"run_id": "left", "weaknesses": [], "uncertainty_flags": [], "missing_evidence": []},
-        "final_result": {"run_id": "left", "claims": [], "run_metadata": {}},
-        "run_summary": {"run_id": "left", "artifact_paths": artifact_paths, "run_metadata": {}},
+        "evidence_package": {
+            "run_id": "left",
+            "artifact_schema_version": "2026-03-research-quality-v1",
+            "retrieval_mode": "fallback",
+            "retrieval_components": {},
+            "evidence": [
+                {
+                    "evidence_id": "e1",
+                    "rank": 1,
+                    "source": {"source_id": "s1", "source_type": "doc"},
+                    "snippet": "snippet",
+                    "inclusion_reason": "reason",
+                    "ranking": {"score": 0.9},
+                }
+            ],
+        },
+        "synthesis": {
+            "run_id": "left",
+            "artifact_schema_version": "2026-03-research-quality-v1",
+            "findings": [{"claim": "A", "evidence_ids": ["e1"], "confidence": 0.7}],
+            "claims": [{"claim_id": "c1"}],
+        },
+        "critique": {
+            "run_id": "left",
+            "artifact_schema_version": "2026-03-research-quality-v1",
+            "weaknesses": [],
+            "uncertainty_flags": [],
+            "missing_evidence": [],
+            "low_confidence_claims": [],
+            "contradictions": [],
+        },
+        "final_result": {"run_id": "left", "claims": [], "run_metadata": {}, "artifact_schema_versions": {}},
+        "run_summary": {"run_id": "left", "artifact_paths": artifact_paths, "run_metadata": {}, "generated_at_utc": "t"},
     }
-    right = {**left, "synthesis": {"run_id": "right", "findings": [{"claim": "B", "evidence_ids": ["e1"]}]}}
+    right = {
+        **left,
+        "synthesis": {
+            "run_id": "right",
+            "artifact_schema_version": "2026-03-research-quality-v1",
+            "findings": [{"claim": "B", "evidence_ids": ["e1"], "confidence": 0.6}],
+            "claims": [{"claim_id": "c1"}],
+        },
+    }
     report = compare_runs_payload(left, right)
     assert "synthesis" in report["changed_artifacts"]
     assert not report["is_identical"]
+    assert report["highlights"]["synthesis"]["claim_changed"] is True
 
 
 def test_run_summary_includes_reproducibility_metadata(tmp_path: Path) -> None:
@@ -76,3 +176,6 @@ def test_run_summary_includes_reproducibility_metadata(tmp_path: Path) -> None:
     assert run_metadata.get("artifact_schema_version")
     assert run_metadata.get("mode_summary")
     assert run_metadata.get("config_snapshot")
+    assert run_metadata.get("query_snapshot", {}).get("query_fingerprint")
+    assert run_metadata.get("config_fingerprint")
+    assert run_metadata.get("run_fingerprint")
