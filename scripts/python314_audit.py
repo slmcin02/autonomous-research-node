@@ -81,12 +81,15 @@ def _parse_project_requirements(pyproject_path: Path) -> dict[str, Any]:
     dependencies = [Requirement(item).name for item in project.get("dependencies", [])]
 
     optional: dict[str, list[str]] = {}
+    optional_requirements: dict[str, list[str]] = {}
     for group, reqs in project.get("optional-dependencies", {}).items():
+        optional_requirements[group] = list(reqs)
         optional[group] = [Requirement(item).name for item in reqs]
 
     return {
         "dependencies": sorted(set(dependencies)),
         "optional_dependencies": {k: sorted(set(v)) for k, v in sorted(optional.items())},
+        "optional_dependency_requirements": {k: v for k, v in sorted(optional_requirements.items())},
     }
 
 
@@ -128,6 +131,66 @@ def _extract_failing_package(log_path: Path) -> str | None:
     return None
 
 
+def _analyze_install_failure(log_path: Path, requested_requirements: list[str], install_command: str) -> dict[str, Any]:
+    details: dict[str, Any] = {
+        "kind": "install_blocker",
+        "failing_package": None,
+        "failing_requirement": None,
+        "failing_command_step": install_command,
+        "resolver_detail": None,
+        "resolver_versions_considered": None,
+        "likely_cause": "unknown",
+        "ecosystem_lag_likely": False,
+        "repo_local_issue_likely": False,
+    }
+    if not log_path.exists():
+        details["resolver_detail"] = "install log not found"
+        return details
+
+    text = log_path.read_text(errors="ignore")
+    failing_requirement_match = re.search(
+        r"Could not find a version that satisfies the requirement ([^\n]+)",
+        text,
+    )
+    ignored_versions_match = re.search(
+        r"Ignored the following versions that require a different python version:\s*([^\n]+)",
+        text,
+    )
+    from_versions_match = re.search(r"\(from versions:\s*([^)]+)\)", text)
+
+    if failing_requirement_match:
+        failing_requirement = failing_requirement_match.group(1).strip()
+        if " (from " in failing_requirement:
+            failing_requirement = failing_requirement.split(" (from ", 1)[0].strip()
+        details["failing_requirement"] = failing_requirement
+        details["failing_package"] = failing_requirement.split(";")[0].split()[0].strip()
+
+    if ignored_versions_match:
+        details["resolver_detail"] = (
+            "upstream python constraints rejected available versions: "
+            + ignored_versions_match.group(1).strip()
+        )
+    elif from_versions_match:
+        details["resolver_detail"] = "available versions considered by resolver: " + from_versions_match.group(1).strip()
+    if from_versions_match:
+        details["resolver_versions_considered"] = from_versions_match.group(1).strip()
+
+    requested_names = {Requirement(item).name.lower() for item in requested_requirements}
+    package = details["failing_package"]
+    if package:
+        package_name = Requirement(package).name.lower() if any(ch in package for ch in "<>!=") else package.lower()
+        if package_name in requested_names and ignored_versions_match:
+            details["likely_cause"] = "temporary_ecosystem_lag"
+            details["ecosystem_lag_likely"] = True
+        elif package_name in requested_names:
+            details["likely_cause"] = "transitive_or_resolver_mismatch"
+        else:
+            details["likely_cause"] = "repo_local_or_transitive_mismatch"
+            details["repo_local_issue_likely"] = True
+
+    return details
+
+
 def _group_runtime_commands(group: str) -> list[str]:
     runtime_checks = {
         "retrieval": [
@@ -140,7 +203,8 @@ def _group_runtime_commands(group: str) -> list[str]:
             "python -c \"import mem0; import services.storage.mem0_client\"",
         ],
         "causal": [
-            "python -c \"import pandas, dowhy, econml; import services.causal.dowhy_runner, services.causal.econml_runner\"",
+            "python -c \"import pandas, dowhy; import services.causal.dowhy_runner\"",
+            "python -c \"import pandas, econml; import services.causal.econml_runner\"",
         ],
         "observability": [
             "python -c \"import langfuse; import services.observability.langfuse_client\"",
@@ -149,15 +213,22 @@ def _group_runtime_commands(group: str) -> list[str]:
     return runtime_checks.get(group, [])
 
 
-def _audit_optional_group(group: str, artifact_dir: Path) -> dict[str, Any]:
+def _audit_optional_group(group: str, artifact_dir: Path, requested_requirements: list[str]) -> dict[str, Any]:
     install_log = artifact_dir / f"python314-extra-{group}-install.log"
-    install = _run_command(f"python -m pip install -e .[{group}]", install_log)
+    install_command = f"python -m pip install -e .[{group}]"
+    install = _run_command(install_command, install_log)
 
     runtime_results: list[dict[str, Any]] = []
     blockers: list[str] = []
     failing_package = None
+    failing_step = None
+    blocker_type = None
+    blocker_details: dict[str, Any] | None = None
     if install.returncode != 0:
         failing_package = _extract_failing_package(install_log)
+        blocker_type = "install"
+        failing_step = install_command
+        blocker_details = _analyze_install_failure(install_log, requested_requirements, install_command=install_command)
         blockers.append(
             f"pip install failed for extra group '{group}'"
             + (f" (package: {failing_package})" if failing_package else "")
@@ -171,6 +242,8 @@ def _audit_optional_group(group: str, artifact_dir: Path) -> dict[str, Any]:
             runtime_results.append(asdict(result))
             runtime_statuses.append(result.returncode)
             if result.returncode != 0:
+                blocker_type = blocker_type or "runtime"
+                failing_step = failing_step or command
                 blockers.append(f"runtime step {idx} failed for '{group}'")
 
         if runtime_statuses and any(code != 0 for code in runtime_statuses):
@@ -189,6 +262,9 @@ def _audit_optional_group(group: str, artifact_dir: Path) -> dict[str, Any]:
         "runtime_steps": runtime_results,
         "blockers": blockers,
         "failing_package": failing_package,
+        "failing_step": failing_step,
+        "blocker_type": blocker_type,
+        "blocker_details": blocker_details,
     }
 
 
@@ -234,7 +310,8 @@ def build_report(
                 "failing_package": None,
             }
             continue
-        extras_audit[group] = _audit_optional_group(group, artifact_dir)
+        reqs = requirements["optional_dependency_requirements"].get(group, [])
+        extras_audit[group] = _audit_optional_group(group, artifact_dir, requested_requirements=reqs)
 
     blockers = []
     for check_name, result in command_results.items():
