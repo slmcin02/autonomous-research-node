@@ -76,9 +76,21 @@ Treat Python 3.14 lane output as readiness telemetry, not as baseline promotion.
 
 ## Causal extra blocker status (focused)
 
-- **Current state:** `causal` is still **blocked** on Python 3.14 in environments where `dowhy>=0.12` is required.
-- **Root cause classification:** install-time dependency blocker (not a runtime-only blocker).
-- **Typical failing step:** `python -m pip install -e .[causal]`.
-- **Typical failing requirement:** `dowhy>=0.12` with upstream versions excluded by `Requires-Python <3.14`.
-- **Interpretation:** likely temporary ecosystem lag in upstream causal tooling, not a baseline-policy or fallback-mode issue in this repo.
-- **Status flag for this wave:** **partially resolved** (blocker is now explicitly captured with exact machine-readable details), but not fully unblocked until compatible upstream releases are available and pass runtime smoke checks.
+- **Wave outcome:** **partially resolved**.
+  - Reporting and diagnostics are now precise and machine-readable.
+  - Causal on Python 3.14 is still blocked until upstream dependency metadata changes.
+- **Current state (as of 2026-03-26):** `causal` remains **blocked** on Python 3.14 in environments requiring `dowhy>=0.12`.
+- **Root cause classification:** install-time dependency blocker (not runtime-only).
+- **Exact failing command:** `python -m pip install -e .[causal]`.
+- **Exact failing requirement:** `dowhy>=0.12`.
+- **Observed resolver evidence:** rejected versions can include entries such as `0.14 Requires-Python >=3.9,<3.14`, which excludes Python 3.14.
+- **Audit payload fields to inspect:**
+  - `failing_package`
+  - `failing_package_name`
+  - `failing_specifier`
+  - `failing_command_step`
+  - `failing_resolver_step`
+  - `resolver_rejected_versions`
+  - `blocker_type` (`install` vs `runtime`)
+  - `likely_cause` + `ecosystem_lag_likely` / `repo_local_issue_likely`
+- **Interpretation:** likely temporary ecosystem lag in upstream causal tooling (currently centered on `dowhy` Python-version constraints), not a fallback-mode or baseline-policy issue in this repository.

@@ -148,7 +148,24 @@ jobs:
           report = json.loads(Path("python314-audit-report.json").read_text())
           causal = report.get("optional_extras_audit", {}).get("results", {}).get("causal", {})
           Path("python314-causal-summary.json").write_text(json.dumps(causal, indent=2) + "\n")
+
+          details = causal.get("blocker_details") or {}
+          lines = [
+              "causal_python314_status=" + str(causal.get("status")),
+              "blocker_type=" + str(causal.get("blocker_type")),
+              "failing_package=" + str(causal.get("failing_package")),
+              "failing_package_name=" + str(details.get("failing_package_name")),
+              "failing_specifier=" + str(details.get("failing_specifier")),
+              "failing_step=" + str(causal.get("failing_step")),
+              "resolver_step=" + str(details.get("failing_resolver_step")),
+              "likely_cause=" + str(details.get("likely_cause")),
+          ]
+          Path("python314-causal-blocker.txt").write_text("\n".join(lines) + "\n")
           PY
+      - name: Preserve causal install log shortcut
+        if: always()
+        run: |
+          test -f python314-extra-causal-install.log && cp python314-extra-causal-install.log python314-causal-install.log || true
       - name: Upload Python 3.14 audit artifacts
         uses: actions/upload-artifact@v4
         if: always()
@@ -157,6 +174,8 @@ jobs:
           path: |
             python314-audit-report.json
             python314-causal-summary.json
+            python314-causal-blocker.txt
+            python314-causal-install.log
             python314-lint.log
             python314-tests.log
             python314-validate-fallback.log
