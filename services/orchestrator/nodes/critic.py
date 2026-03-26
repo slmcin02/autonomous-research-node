@@ -7,6 +7,8 @@ def run(state: RunState) -> RunState:
     weaknesses: list[str] = []
     uncertainty_flags: list[str] = []
     missing_evidence: list[str] = []
+    low_confidence_claims: list[str] = []
+    contradictions: list[str] = []
     for claim in state.candidate_claims:
         claim_checks = {
             "claim_id": claim.claim_id,
@@ -23,6 +25,13 @@ def run(state: RunState) -> RunState:
             weaknesses.append(f"Claim {claim.claim_id} is weakly supported by fewer than two evidence packets.")
             uncertainty_flags.append("low_evidence_count")
             missing_evidence.append(f"Need at least one independent source for claim {claim.claim_id}.")
+        if claim.confidence < 0.6:
+            low_confidence_claims.append(claim.claim_id)
+            uncertainty_flags.append(f"low_confidence:{claim.claim_id}")
+        if claim.opposing_evidence_ids:
+            contradictions.append(
+                f"Claim {claim.claim_id} has opposing evidence ids: {', '.join(claim.opposing_evidence_ids)}"
+            )
         claim_checks["final_status"] = claim.status
         claim_checks["final_confidence"] = claim.confidence
         checks.append(claim_checks)
@@ -35,6 +44,8 @@ def run(state: RunState) -> RunState:
         "weaknesses": weaknesses,
         "uncertainty_flags": uncertainty_flags,
         "missing_evidence": missing_evidence,
+        "low_confidence_claims": low_confidence_claims,
+        "contradictions": contradictions,
         "overall_assessment": "Evidence-supported with caveats" if weaknesses else "Evidence-supported",
         "verdict": "pass_with_caveats" if any(check["issues"] for check in checks) else "pass",
         "run_metadata": state.run_metadata,

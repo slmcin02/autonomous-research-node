@@ -3,6 +3,8 @@ from __future__ import annotations
 import difflib
 import json
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -28,12 +30,20 @@ def build_run_metadata(
     mode_summary: dict[str, Any],
     config_snapshot: dict[str, Any],
 ) -> dict[str, Any]:
+    normalized_query = query.strip()
+    query_fingerprint = sha256(normalized_query.encode("utf-8")).hexdigest()
+    config_fingerprint = sha256(
+        json.dumps(config_snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     return {
         "run_id": run_id,
-        "query_snapshot": {"query": query, "project_id": project_id},
+        "query_snapshot": {"query": query, "project_id": project_id, "query_fingerprint": query_fingerprint},
         "mode_summary": mode_summary,
         "config_snapshot": config_snapshot,
+        "config_fingerprint": config_fingerprint,
+        "run_fingerprint": sha256(f"{query_fingerprint}:{config_fingerprint}".encode("utf-8")).hexdigest(),
         "artifact_schema_version": SCHEMA_VERSION,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -45,15 +55,31 @@ def validate_evidence_package(payload: dict[str, Any]) -> list[str]:
     if not isinstance(evidence, list) or not evidence:
         errors.append("evidence must be a non-empty list")
         return errors
+    if not isinstance(payload.get("retrieval_mode"), str):
+        errors.append("retrieval_mode must be a string")
+    if not isinstance(payload.get("retrieval_components"), dict):
+        errors.append("retrieval_components must be a dict")
     for idx, item in enumerate(evidence):
         if not item.get("evidence_id"):
             errors.append(f"evidence[{idx}] missing evidence_id")
+        if not isinstance(item.get("rank"), int):
+            errors.append(f"evidence[{idx}] missing or invalid rank")
         if not item.get("source"):
             errors.append(f"evidence[{idx}] missing source")
+        source = item.get("source", {})
+        if not source.get("source_id"):
+            errors.append(f"evidence[{idx}] missing source.source_id")
+        if not source.get("source_type"):
+            errors.append(f"evidence[{idx}] missing source.source_type")
         if not item.get("snippet"):
             errors.append(f"evidence[{idx}] missing snippet")
         if not item.get("inclusion_reason"):
             errors.append(f"evidence[{idx}] missing inclusion_reason")
+        ranking = item.get("ranking")
+        if not isinstance(ranking, dict):
+            errors.append(f"evidence[{idx}] ranking must be a dict")
+        elif "score" not in ranking:
+            errors.append(f"evidence[{idx}] ranking missing score")
     return errors
 
 
@@ -69,6 +95,10 @@ def validate_synthesis(payload: dict[str, Any]) -> list[str]:
             errors.append(f"findings[{idx}] missing claim")
         if not finding.get("evidence_ids"):
             errors.append(f"findings[{idx}] missing evidence_ids")
+        if "confidence" not in finding:
+            errors.append(f"findings[{idx}] missing confidence")
+    if not isinstance(payload.get("claims"), list) or not payload.get("claims"):
+        errors.append("claims must be a non-empty list")
     return errors
 
 
@@ -80,6 +110,10 @@ def validate_critique(payload: dict[str, Any]) -> list[str]:
     for field in required_lists:
         if not isinstance(payload.get(field), list):
             errors.append(f"{field} must be a list")
+    if not isinstance(payload.get("low_confidence_claims"), list):
+        errors.append("low_confidence_claims must be a list")
+    if not isinstance(payload.get("contradictions"), list):
+        errors.append("contradictions must be a list")
     return errors
 
 
@@ -91,6 +125,8 @@ def validate_final_result(payload: dict[str, Any]) -> list[str]:
         errors.append("claims must be a list")
     if "run_metadata" not in payload:
         errors.append("missing run_metadata")
+    if not isinstance(payload.get("artifact_schema_versions"), dict):
+        errors.append("artifact_schema_versions must be a dict")
     return errors
 
 
@@ -104,6 +140,8 @@ def validate_run_summary(payload: dict[str, Any]) -> list[str]:
         errors.append(f"missing artifact paths: {', '.join(missing)}")
     if "run_metadata" not in payload:
         errors.append("missing run_metadata")
+    if not payload.get("generated_at_utc"):
+        errors.append("missing generated_at_utc")
     return errors
 
 
@@ -123,6 +161,39 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
             continue
         for message in validator(payload):
             errors.append(ValidationErrorDetail(artifact=name, message=message))
+    errors.extend(_cross_artifact_consistency_checks(artifacts))
+    return errors
+
+
+def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
+    errors: list[ValidationErrorDetail] = []
+    available = {name: payload for name, payload in artifacts.items() if isinstance(payload, dict)}
+    if len(available) != len(EXPECTED_ARTIFACTS):
+        return errors
+    run_ids = {payload.get("run_id") for payload in available.values()}
+    if len(run_ids) != 1:
+        errors.append(ValidationErrorDetail(artifact="bundle", message="run_id mismatch across artifacts"))
+    schema_versions = {
+        payload.get("artifact_schema_version")
+        for name, payload in available.items()
+        if name in {"evidence_package", "synthesis", "critique"}
+    }
+    summary_versions = available["final_result"].get("artifact_schema_versions", {})
+    expected_versions = set(summary_versions.values()) if isinstance(summary_versions, dict) else set()
+    if schema_versions and expected_versions and schema_versions != expected_versions:
+        errors.append(ValidationErrorDetail(artifact="bundle", message="artifact schema version mismatch"))
+    evidence_ids = {
+        entry.get("evidence_id") for entry in available["evidence_package"].get("evidence", []) if entry.get("evidence_id")
+    }
+    for idx, finding in enumerate(available["synthesis"].get("findings", [])):
+        for evidence_id in finding.get("evidence_ids", []):
+            if evidence_id not in evidence_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact="synthesis",
+                        message=f"findings[{idx}] references unknown evidence_id {evidence_id}",
+                    )
+                )
     return errors
 
 
@@ -145,7 +216,7 @@ def load_run_artifacts(artifacts_dir: str, run_id: str) -> dict[str, dict[str, A
 
 
 def compare_runs_payload(left: dict[str, dict[str, Any]], right: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    report: dict[str, Any] = {"changed_artifacts": [], "artifact_diffs": {}}
+    report: dict[str, Any] = {"changed_artifacts": [], "artifact_diffs": {}, "highlights": {}}
     for artifact in EXPECTED_ARTIFACTS:
         left_payload = left.get(artifact, {})
         right_payload = right.get(artifact, {})
@@ -157,5 +228,44 @@ def compare_runs_payload(left: dict[str, dict[str, Any]], right: dict[str, dict[
         report["artifact_diffs"][artifact] = list(
             difflib.unified_diff(left_text, right_text, fromfile=f"{artifact}:left", tofile=f"{artifact}:right", lineterm="")
         )[:120]
+        report["highlights"][artifact] = _artifact_highlight(artifact, left_payload, right_payload)
     report["is_identical"] = not report["changed_artifacts"]
     return report
+
+
+def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_payload: dict[str, Any]) -> dict[str, Any]:
+    if artifact == "evidence_package":
+        left_ids = [item.get("evidence_id") for item in left_payload.get("evidence", [])]
+        right_ids = [item.get("evidence_id") for item in right_payload.get("evidence", [])]
+        return {
+            "left_count": len(left_ids),
+            "right_count": len(right_ids),
+            "only_left": sorted(set(left_ids) - set(right_ids)),
+            "only_right": sorted(set(right_ids) - set(left_ids)),
+        }
+    if artifact == "synthesis":
+        left_claims = [item.get("claim") for item in left_payload.get("findings", [])]
+        right_claims = [item.get("claim") for item in right_payload.get("findings", [])]
+        return {"left_findings": len(left_claims), "right_findings": len(right_claims), "claim_changed": left_claims != right_claims}
+    if artifact == "critique":
+        return {
+            "left_verdict": left_payload.get("verdict"),
+            "right_verdict": right_payload.get("verdict"),
+            "left_uncertainty_flags": left_payload.get("uncertainty_flags", []),
+            "right_uncertainty_flags": right_payload.get("uncertainty_flags", []),
+        }
+    if artifact == "final_result":
+        return {
+            "left_claims": len(left_payload.get("claims", [])),
+            "right_claims": len(right_payload.get("claims", [])),
+            "left_run_fingerprint": left_payload.get("run_metadata", {}).get("run_fingerprint"),
+            "right_run_fingerprint": right_payload.get("run_metadata", {}).get("run_fingerprint"),
+        }
+    if artifact == "run_summary":
+        return {
+            "left_node_progress": left_payload.get("node_progress", []),
+            "right_node_progress": right_payload.get("node_progress", []),
+            "left_generated_at_utc": left_payload.get("generated_at_utc"),
+            "right_generated_at_utc": right_payload.get("generated_at_utc"),
+        }
+    return {}
