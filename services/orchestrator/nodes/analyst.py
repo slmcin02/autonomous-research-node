@@ -5,12 +5,24 @@ from services.storage.provenance import stable_id
 def run(state: RunState) -> RunState:
     text = f"Claim about: {state.user_query}"
     top_evidence = state.evidence_package.get("evidence", [])[:3]
+    findings = [
+        {
+            "claim": f"Finding {idx + 1}: {item.get('title', 'Untitled evidence')}",
+            "evidence_ids": [item.get("evidence_id")],
+            "rationale": item.get("inclusion_reason", "Included in top-ranked supporting evidence."),
+            "strength": "moderate" if float(item.get("ranking", {}).get("score", 0.0)) >= 0.5 else "weak",
+        }
+        for idx, item in enumerate(top_evidence)
+    ]
     synthesis = {
         "run_id": state.run_id,
         "query": state.user_query,
+        "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
         "summary": f"Synthesized {len(top_evidence)} top evidence items for the research question.",
-        "key_points": [f"{item.get('title')}: {item.get('text', '')[:160]}" for item in top_evidence],
+        "findings": findings,
+        "key_points": [f"{item.get('title')}: {item.get('snippet', '')[:160]}" for item in top_evidence],
         "open_questions": [] if top_evidence else ["No evidence retrieved; ingestion or query decomposition should be reviewed."],
+        "run_metadata": state.run_metadata,
     }
 
     state.candidate_claims = [
@@ -25,6 +37,6 @@ def run(state: RunState) -> RunState:
         )
     ]
     state.synthesis_output = synthesis
-    state.analyst_notes = "Generated candidate claim and synthesis output from retrieved evidence"
+    state.analyst_notes = "Generated candidate claim and structured synthesis/findings from retrieved evidence"
     state.node_progress.append("analyst")
     return state

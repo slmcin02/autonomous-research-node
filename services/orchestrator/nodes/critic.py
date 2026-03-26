@@ -4,6 +4,9 @@ from services.orchestrator.state import RunState
 
 def run(state: RunState) -> RunState:
     checks: list[dict] = []
+    weaknesses: list[str] = []
+    uncertainty_flags: list[str] = []
+    missing_evidence: list[str] = []
     for claim in state.candidate_claims:
         claim_checks = {
             "claim_id": claim.claim_id,
@@ -17,6 +20,9 @@ def run(state: RunState) -> RunState:
             claim.confidence = downgrade(claim.confidence)
             claim.uncertainty_notes = "Limited direct evidence count"
             claim_checks["issues"].append("limited_evidence")
+            weaknesses.append(f"Claim {claim.claim_id} is weakly supported by fewer than two evidence packets.")
+            uncertainty_flags.append("low_evidence_count")
+            missing_evidence.append(f"Need at least one independent source for claim {claim.claim_id}.")
         claim_checks["final_status"] = claim.status
         claim_checks["final_confidence"] = claim.confidence
         checks.append(claim_checks)
@@ -24,8 +30,14 @@ def run(state: RunState) -> RunState:
     state.critique_output = {
         "run_id": state.run_id,
         "query": state.user_query,
+        "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
         "checks": checks,
+        "weaknesses": weaknesses,
+        "uncertainty_flags": uncertainty_flags,
+        "missing_evidence": missing_evidence,
+        "overall_assessment": "Evidence-supported with caveats" if weaknesses else "Evidence-supported",
         "verdict": "pass_with_caveats" if any(check["issues"] for check in checks) else "pass",
+        "run_metadata": state.run_metadata,
     }
     state.critic_notes = "Confidence adjusted and critique report generated"
     state.node_progress.append("critic")

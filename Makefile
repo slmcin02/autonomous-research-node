@@ -4,6 +4,7 @@
 	boot-fallback boot-mixed boot-real down-stack \
 	smoke-fallback smoke-mixed smoke-real smoke-http-fallback smoke-http-mixed smoke-http-real \
 	research-fallback inspect-research research-e2e \
+	validate-run-artifacts compare-runs \
 	eval-fast eval-full eval-regression eval-summary
 
 install:
@@ -105,6 +106,12 @@ research-fallback:
 
 inspect-research:
 	python scripts/inspect_research_run.py --run-id $${RUN_ID:?set RUN_ID=<run_id>}
+
+validate-run-artifacts:
+	python scripts/validate_run_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-runs:
+	python scripts/compare_research_runs.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
 research-e2e:
 	pytest -q tests/e2e/test_research_cycle_fallback.py

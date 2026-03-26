@@ -122,6 +122,22 @@ RUN_ID=<run_id> make inspect-research
 python scripts/inspect_research_run.py --run-id <run_id> --artifacts-dir artifacts
 ```
 
+Validate run artifact schemas:
+
+```bash
+RUN_ID=<run_id> make validate-run-artifacts
+# or
+python scripts/validate_run_artifacts.py --run-id <run_id> --artifacts-dir artifacts
+```
+
+Compare two runs locally:
+
+```bash
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-runs
+# or
+python scripts/compare_research_runs.py --left-run-id <run_id_a> --right-run-id <run_id_b> --artifacts-dir artifacts
+```
+
 Run CI-safe e2e coverage for full fallback research execution:
 
 ```bash
@@ -131,11 +147,11 @@ make research-e2e
 ### Research artifacts produced per run
 
 Each run writes artifacts under `artifacts/runs/<run_id>/`:
-- `evidence_package.json` (retrieval output + graph context enrichment)
-- `synthesis.json` (analysis/synthesis summary + key points)
-- `critique.json` (verification checks + verdict)
-- `final_result.json` (final consolidated result)
-- `run_summary.json` (metadata + artifact path index)
+- `evidence_package.json` (source-aware evidence list with snippets, ranking metadata, and inclusion reasons)
+- `synthesis.json` (structured findings/claims + supporting evidence references)
+- `critique.json` (checks + weaknesses + uncertainty flags + missing evidence notes)
+- `final_result.json` (final consolidated result with schema versions + run metadata snapshot)
+- `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 
 Claim archives continue to be written under `artifacts/claims/<archive_id>.json`.
 
