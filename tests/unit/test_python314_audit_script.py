@@ -106,3 +106,26 @@ def test_analyze_install_failure_flags_ecosystem_lag(tmp_path):
     assert details["resolver_rejected_versions"] == [{"version": "0.14", "requires_python": ">=3.9,<3.14"}]
     assert details["likely_cause"] == "temporary_ecosystem_lag"
     assert details["ecosystem_lag_likely"] is True
+    assert details["blocker_family"] == "dowhy"
+    assert details["blocker_origin"] == "temporary_ecosystem_lag"
+    assert details["failing_command_or_step"] == "python -m pip install -e .[causal] [python_requires_filtering]"
+
+
+def test_analyze_install_failure_detects_build_blocker(tmp_path):
+    log_path = tmp_path / "python314-extra-causal-install.log"
+    log_path.write_text(
+        "Building wheel for scikit-learn (pyproject.toml): finished with status 'error'\n"
+        "Failed building wheel for scikit-learn\n"
+        "error: subprocess-exited-with-error\n"
+    )
+
+    details = python314_audit._analyze_install_failure(
+        log_path,
+        ["pandas>=2.2.0", "dowhy>=0.12", "econml>=0.15.0"],
+        install_command="python -m pip install -e .[causal]",
+    )
+
+    assert details["failing_package"] == "scikit-learn"
+    assert details["failing_resolver_step"] == "wheel_build"
+    assert details["blocker_family"] == "build_runtime_incompatibility"
+    assert details["failing_command_or_step"] == "python -m pip install -e .[causal] [wheel_build]"

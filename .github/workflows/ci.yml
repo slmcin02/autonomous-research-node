@@ -150,13 +150,17 @@ jobs:
           Path("python314-causal-summary.json").write_text(json.dumps(causal, indent=2) + "\n")
 
           details = causal.get("blocker_details") or {}
+          Path("python314-causal-blocker-details.json").write_text(json.dumps(details, indent=2) + "\n")
           lines = [
               "causal_python314_status=" + str(causal.get("status")),
               "blocker_type=" + str(causal.get("blocker_type")),
+              "blocker_family=" + str(causal.get("blocker_family")),
+              "blocker_origin=" + str(causal.get("blocker_origin")),
               "failing_package=" + str(causal.get("failing_package")),
               "failing_package_name=" + str(details.get("failing_package_name")),
               "failing_specifier=" + str(details.get("failing_specifier")),
               "failing_step=" + str(causal.get("failing_step")),
+              "failing_command_or_step=" + str(details.get("failing_command_or_step")),
               "resolver_step=" + str(details.get("failing_resolver_step")),
               "likely_cause=" + str(details.get("likely_cause")),
           ]
@@ -175,6 +179,7 @@ jobs:
             python314-audit-report.json
             python314-causal-summary.json
             python314-causal-blocker.txt
+            python314-causal-blocker-details.json
             python314-causal-install.log
             python314-lint.log
             python314-tests.log

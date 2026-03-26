@@ -146,6 +146,9 @@ def _analyze_install_failure(log_path: Path, requested_requirements: list[str], 
         "likely_cause": "unknown",
         "ecosystem_lag_likely": False,
         "repo_local_issue_likely": False,
+        "blocker_family": "transitive_dependency_mismatch",
+        "blocker_origin": "unknown",
+        "failing_command_or_step": install_command,
     }
     if not log_path.exists():
         details["resolver_detail"] = "install log not found"
@@ -161,6 +164,8 @@ def _analyze_install_failure(log_path: Path, requested_requirements: list[str], 
         text,
     )
     from_versions_match = re.search(r"\(from versions:\s*([^)]+)\)", text)
+    wheel_build_match = re.search(r"Failed building wheel for\s+([^\s]+)", text)
+    subprocess_error_match = re.search(r"error:\s+subprocess-exited-with-error", text, re.IGNORECASE)
 
     if failing_requirement_match:
         failing_requirement = failing_requirement_match.group(1).strip()
@@ -182,7 +187,7 @@ def _analyze_install_failure(log_path: Path, requested_requirements: list[str], 
         details["failing_resolver_step"] = "python_requires_filtering"
         rejected_versions: list[dict[str, str]] = []
         matches = re.finditer(
-            r"([^\s,]+)\s+Requires-Python\s+(.+?)(?=,\s*[^\s,]+\s+Requires-Python|$)",
+            r"([^\s;,]+)\s+Requires-Python\s+([^;]+?)(?=;\s*[^\s;,]+\s+Requires-Python|$)",
             ignored_versions_raw,
         )
         for version_match in matches:
@@ -197,6 +202,15 @@ def _analyze_install_failure(log_path: Path, requested_requirements: list[str], 
         details["resolver_detail"] = "available versions considered by resolver: " + from_versions_match.group(1).strip()
     if from_versions_match:
         details["resolver_versions_considered"] = from_versions_match.group(1).strip()
+
+    if wheel_build_match and not details["failing_package"]:
+        details["failing_package"] = wheel_build_match.group(1).strip()
+        details["failing_package_name"] = details["failing_package"]
+        details["failing_resolver_step"] = "wheel_build"
+        details["resolver_detail"] = f"wheel build failed for {details['failing_package']}"
+
+    if subprocess_error_match and details["failing_resolver_step"] == "dependency_resolution":
+        details["failing_resolver_step"] = "build_backend_subprocess"
 
     requested_names = {Requirement(item).name.lower() for item in requested_requirements}
     package = details["failing_package"]
@@ -213,6 +227,23 @@ def _analyze_install_failure(log_path: Path, requested_requirements: list[str], 
         else:
             details["likely_cause"] = "repo_local_or_transitive_mismatch"
             details["repo_local_issue_likely"] = True
+
+    blocker_package = (details.get("failing_package_name") or "").lower()
+    if blocker_package == "dowhy":
+        details["blocker_family"] = "dowhy"
+    elif blocker_package == "econml":
+        details["blocker_family"] = "econml"
+    elif blocker_package == "pandas":
+        details["blocker_family"] = "pandas"
+    elif details["failing_resolver_step"] in {"wheel_build", "build_backend_subprocess"}:
+        details["blocker_family"] = "build_runtime_incompatibility"
+    elif details["failing_resolver_step"] == "python_requires_filtering":
+        details["blocker_family"] = "version_specifier_issue"
+    else:
+        details["blocker_family"] = "transitive_dependency_mismatch"
+
+    details["blocker_origin"] = "temporary_ecosystem_lag" if details["ecosystem_lag_likely"] else "repo_local_or_unknown"
+    details["failing_command_or_step"] = f"{details['failing_command_step']} [{details['failing_resolver_step']}]"
 
     return details
 
@@ -290,6 +321,8 @@ def _audit_optional_group(group: str, artifact_dir: Path, requested_requirements
         "failing_package": failing_package,
         "failing_step": failing_step,
         "blocker_type": blocker_type,
+        "blocker_origin": (blocker_details or {}).get("blocker_origin") if blocker_details else None,
+        "blocker_family": (blocker_details or {}).get("blocker_family") if blocker_details else None,
         "blocker_details": blocker_details,
     }
 
