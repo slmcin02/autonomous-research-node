@@ -39,6 +39,10 @@ class RunState(ModelMixin):
     human_review_required: bool = False
     errors: list[str] = list_field()
     node_progress: list[str] = list_field()
+    artifact_paths: dict[str, str] = dict_field()
+    evidence_package: dict[str, Any] = dict_field()
+    synthesis_output: dict[str, Any] = dict_field()
+    critique_output: dict[str, Any] = dict_field()
 
 
 @dataclass

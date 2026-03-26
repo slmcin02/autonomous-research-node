@@ -50,3 +50,26 @@ This keeps default CI runtime low while preserving machine-readable comparison o
 - Fallback and mixed profiles are expected to pass in CI-safe local environments.
 - Real profile is evaluated for explicit diagnostics behavior even when external services are unavailable.
 - Any blockers must be surfaced in mode/status/error fields (never silently downgraded).
+
+
+## End-to-end fallback research execution
+
+The repository now includes a CI-safe, full-cycle fallback research test that validates:
+- intake/query flow
+- retrieval evidence packaging
+- graph context enrichment
+- synthesis + critique generation
+- archive artifact emission
+
+Commands:
+
+```bash
+# focused e2e research-cycle check
+pytest -q tests/e2e/test_research_cycle_fallback.py
+
+# equivalent make target
+make research-e2e
+
+# manual full-cycle run
+python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id fallback-wave
+```

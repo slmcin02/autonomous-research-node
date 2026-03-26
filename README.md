@@ -99,6 +99,52 @@ If Graphiti cannot be containerized in-repo for your environment, use an externa
 
 Contract checks are enforced via `scripts/validate_integrations.py` and can be made strict with `ARN_GRAPHITI_STRICT_CONTRACT=true`.
 
+
+## End-to-end research cycle (core capability wave)
+
+Run a complete local-first fallback research cycle (intake -> retrieval -> graph enrichment -> synthesis -> critique -> archive):
+
+```bash
+make research-fallback
+```
+
+Direct command form:
+
+```bash
+python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id fallback-wave
+```
+
+Inspect a completed run:
+
+```bash
+RUN_ID=<run_id> make inspect-research
+# or
+python scripts/inspect_research_run.py --run-id <run_id> --artifacts-dir artifacts
+```
+
+Run CI-safe e2e coverage for full fallback research execution:
+
+```bash
+make research-e2e
+```
+
+### Research artifacts produced per run
+
+Each run writes artifacts under `artifacts/runs/<run_id>/`:
+- `evidence_package.json` (retrieval output + graph context enrichment)
+- `synthesis.json` (analysis/synthesis summary + key points)
+- `critique.json` (verification checks + verdict)
+- `final_result.json` (final consolidated result)
+- `run_summary.json` (metadata + artifact path index)
+
+Claim archives continue to be written under `artifacts/claims/<archive_id>.json`.
+
+### Fallback vs mixed/real behavior for research runs
+
+- **Fallback:** end-to-end run works locally with in-memory retrieval/graph/memory adapters and explicit fallback mode reporting.
+- **Mixed:** selected real planes may be active while others remain fallback; run artifacts still emit full structure.
+- **Real:** all enabled real integrations may contribute; mode/status fields in diagnostics and run traces stay explicit.
+
 ## Runtime diagnostics
 
 - `GET /health`

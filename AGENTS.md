@@ -26,11 +26,14 @@ This file applies to the entire repository.
 - Real/fallback integration behavior: `pytest -q tests/unit/test_real_integrations.py tests/e2e/test_integration_modes.py`
 - Retrieval quality: `pytest -q tests/unit/test_retrieval_quality.py`
 - Startup/config hardening: `pytest -q tests/unit/test_hardening_wave4.py`
+- End-to-end fallback research cycle: `pytest -q tests/e2e/test_research_cycle_fallback.py`
 
 ## Validation commands
 - Fallback-safe validation: `make validate-fallback`
 - Real-mode validation hook (requires external deps/services): `make validate-real`
 - Any-mode local diagnostics: `python scripts/validate_integrations.py --expect any`
+- Full fallback research run: `python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id fallback-wave`
+- Inspect run artifacts: `python scripts/inspect_research_run.py --run-id <run_id> --artifacts-dir artifacts`
 - Python 3.14 audit report: `python scripts/python314_audit.py --output python314-audit-report.json`
 - Fast eval harness: `make eval-fast`
 - Full eval harness: `make eval-full`

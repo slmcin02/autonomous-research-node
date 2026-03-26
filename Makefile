@@ -3,6 +3,7 @@
 	inspect-runtime inspect-fallback inspect-mixed inspect-real \
 	boot-fallback boot-mixed boot-real down-stack \
 	smoke-fallback smoke-mixed smoke-real smoke-http-fallback smoke-http-mixed smoke-http-real \
+	research-fallback inspect-research research-e2e \
 	eval-fast eval-full eval-regression eval-summary
 
 install:
@@ -97,3 +98,13 @@ eval-regression:
 
 eval-summary:
 	python scripts/eval_harness.py summary --input artifacts/eval/fast-eval-summary.json
+
+
+research-fallback:
+	python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id fallback-wave
+
+inspect-research:
+	python scripts/inspect_research_run.py --run-id $${RUN_ID:?set RUN_ID=<run_id>}
+
+research-e2e:
+	pytest -q tests/e2e/test_research_cycle_fallback.py
