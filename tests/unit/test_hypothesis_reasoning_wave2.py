@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from services.orchestrator.nodes import planner, retriever, selector
+from services.orchestrator.nodes import analyst, critic, planner, retriever, reviser, selector
 from services.orchestrator.research_artifacts import validate_or_raise
 from services.orchestrator.state import EvidencePacket, RunState
 
@@ -59,7 +59,16 @@ class _GraphClient:
 
 def _state() -> RunState:
     state = RunState(run_id="run_wave2", user_query="What is the causal impact of treatment on outcomes?")
-    state.run_metadata = {"artifact_schema_version": "2026-03-research-quality-v1"}
+    state.run_metadata = {"artifact_schema_version": "2026-03-research-quality-v2-revision"}
+    return state
+
+
+def _run_revision_path() -> RunState:
+    state = planner.run(_state(), memory={"notes": []}, tracer=_Tracer())
+    state = retriever.run(state, _RetrievalClient(), _GraphClient(), tracer=_Tracer())
+    state = analyst.run(state)
+    state = critic.run(state)
+    state = reviser.run(state)
     return state
 
 
@@ -92,19 +101,44 @@ def test_evidence_scoring_and_contradiction_behavior() -> None:
 
 
 def test_hypothesis_selection_behavior() -> None:
-    state = planner.run(_state(), memory={"notes": []}, tracer=_Tracer())
-    state = retriever.run(state, _RetrievalClient(), _GraphClient(), tracer=_Tracer())
+    state = _run_revision_path()
     state = selector.run(state)
     assert state.selected_hypothesis_id
     assert state.hypothesis_ranking[0]["selected"] is True
     assert state.hypothesis_ranking[0]["hypothesis_id"] == state.selected_hypothesis_id
+    assert "final_support_score" in state.hypothesis_ranking[0]
+
+
+def test_revision_rescoring_fields_are_populated() -> None:
+    state = _run_revision_path()
+    for hypothesis in state.hypotheses:
+        assert "synthesis_v1" in hypothesis
+        assert "critique_v1" in hypothesis
+        assert "synthesis_v2" in hypothesis
+        assert "revision_applied" in hypothesis
+        assert "final_support_score" in hypothesis
+    assert state.synthesis_output["revision_stage"]["enabled"] is True
+    assert isinstance(state.critique_output["revision_rescoring"], list)
+
+
+def test_selector_uses_revised_scores_over_first_pass_scores() -> None:
+    state = _run_revision_path()
+    first, second = state.hypotheses[0], state.hypotheses[1]
+    first["support_score"] = 0.9
+    first["final_support_score"] = 0.2
+    second["support_score"] = 0.6
+    second["final_support_score"] = 0.8
+    second["final_confidence"] = 0.8
+    first["final_confidence"] = 0.2
+    state = selector.run(state)
+    assert state.selected_hypothesis_id == second["hypothesis_id"]
 
 
 def test_per_hypothesis_artifacts_validate() -> None:
     payload = {
         "hypotheses": {
             "run_id": "run_wave2",
-            "artifact_schema_version": "2026-03-research-quality-v1",
+            "artifact_schema_version": "2026-03-research-quality-v2-revision",
             "hypotheses": [
                 {
                     "hypothesis_id": "h1",
@@ -115,6 +149,24 @@ def test_per_hypothesis_artifacts_validate() -> None:
                     "confidence": 0.75,
                     "contradiction_flag": False,
                     "coverage_gap": "low",
+                    "synthesis_v1": {"hypothesis_id": "h1", "claims": ["c1"], "findings": [], "open_questions": [], "confidence": 0.7},
+                    "critique_v1": {
+                        "hypothesis_id": "h1",
+                        "weaknesses": [],
+                        "missing_evidence": [],
+                        "contradictions": [],
+                        "uncertainty_flags": [],
+                        "revision_recommendations": [],
+                    },
+                    "synthesis_v2": {"hypothesis_id": "h1", "revised_claims": ["c1"], "remaining_gaps": [], "confidence": 0.72},
+                    "revision_notes": [],
+                    "revision_applied": True,
+                    "revision_improved_confidence": True,
+                    "revision_remaining_gaps": [],
+                    "final_support_score": 0.82,
+                    "final_confidence": 0.78,
+                    "final_contradiction_flag": False,
+                    "revision_quality_signals": {"unresolved_issues_v1": 1, "unresolved_issues_v2": 0},
                 }
             ],
             "ranking": [{"hypothesis_id": "h1", "rank": 1}],
@@ -122,7 +174,7 @@ def test_per_hypothesis_artifacts_validate() -> None:
         },
         "evidence_package": {
             "run_id": "run_wave2",
-            "artifact_schema_version": "2026-03-research-quality-v1",
+            "artifact_schema_version": "2026-03-research-quality-v2-revision",
             "retrieval_mode": "fallback",
             "retrieval_components": {},
             "per_hypothesis_evidence": [
@@ -149,16 +201,18 @@ def test_per_hypothesis_artifacts_validate() -> None:
         },
         "synthesis": {
             "run_id": "run_wave2",
-            "artifact_schema_version": "2026-03-research-quality-v1",
+            "artifact_schema_version": "2026-03-research-quality-v2-revision",
             "findings": [{"claim": "A", "evidence_ids": ["e1"], "confidence": 0.7}],
             "per_hypothesis_synthesis": [
                 {"hypothesis_id": "h1", "findings": [], "claims": [], "open_questions": [], "confidence": 0.7}
             ],
+            "revision_stage": {"enabled": True, "per_hypothesis_revision": [{"hypothesis_id": "h1"}]},
+            "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 0}],
             "claims": [{"claim_id": "c1"}],
         },
         "critique": {
             "run_id": "run_wave2",
-            "artifact_schema_version": "2026-03-research-quality-v1",
+            "artifact_schema_version": "2026-03-research-quality-v2-revision",
             "weaknesses": [],
             "uncertainty_flags": [],
             "missing_evidence": [],
@@ -174,6 +228,15 @@ def test_per_hypothesis_artifacts_validate() -> None:
                     "revision_recommendations": [],
                 }
             ],
+            "revision_rescoring": [
+                {
+                    "hypothesis_id": "h1",
+                    "revision_applied": True,
+                    "final_support_score": 0.82,
+                    "final_confidence": 0.78,
+                    "final_contradiction_flag": False,
+                }
+            ],
         },
         "final_result": {
             "run_id": "run_wave2",
@@ -181,13 +244,14 @@ def test_per_hypothesis_artifacts_validate() -> None:
             "run_metadata": {},
             "selected_hypothesis_id": "h1",
             "hypothesis_ranking": [{"hypothesis_id": "h1"}],
+            "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 0}],
             "artifact_schema_versions": {
-                "hypotheses": "2026-03-research-quality-v1",
-                "evidence_package": "2026-03-research-quality-v1",
-                "synthesis": "2026-03-research-quality-v1",
-                "critique": "2026-03-research-quality-v1",
-                "final_result": "2026-03-research-quality-v1",
-                "run_summary": "2026-03-research-quality-v1",
+                "hypotheses": "2026-03-research-quality-v2-revision",
+                "evidence_package": "2026-03-research-quality-v2-revision",
+                "synthesis": "2026-03-research-quality-v2-revision",
+                "critique": "2026-03-research-quality-v2-revision",
+                "final_result": "2026-03-research-quality-v2-revision",
+                "run_summary": "2026-03-research-quality-v2-revision",
             },
         },
         "run_summary": {

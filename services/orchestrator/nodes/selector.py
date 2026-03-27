@@ -6,9 +6,9 @@ def run(state: RunState) -> RunState:
     ranked = sorted(
         state.hypotheses,
         key=lambda hyp: (
-            -float(hyp.get("support_score", 0.0)),
-            -float(hyp.get("confidence", 0.0)),
-            1 if hyp.get("contradiction_flag") else 0,
+            -float(hyp.get("final_support_score", hyp.get("support_score", 0.0))),
+            -float(hyp.get("final_confidence", hyp.get("confidence", 0.0))),
+            1 if hyp.get("final_contradiction_flag", hyp.get("contradiction_flag")) else 0,
             hyp.get("hypothesis_id", ""),
         ),
     )
@@ -20,12 +20,16 @@ def run(state: RunState) -> RunState:
             "support_score": hyp.get("support_score", 0.0),
             "confidence": hyp.get("confidence", 0.0),
             "contradiction_flag": bool(hyp.get("contradiction_flag", False)),
-            "coverage_gap": hyp.get("coverage_gap", "unknown"),
-            "selection_rationale": (
-                "Higher combined support_score and confidence with lower contradiction risk"
-                if idx == 1
-                else "Lower ranking due to weaker support/confidence or contradiction risk"
+            "final_support_score": hyp.get("final_support_score", hyp.get("support_score", 0.0)),
+            "final_confidence": hyp.get("final_confidence", hyp.get("confidence", 0.0)),
+            "final_contradiction_flag": bool(
+                hyp.get("final_contradiction_flag", hyp.get("contradiction_flag", False))
             ),
+            "revision_applied": bool(hyp.get("revision_applied", False)),
+            "revision_improved_confidence": bool(hyp.get("revision_improved_confidence", False)),
+            "revision_remaining_gaps": list(hyp.get("revision_remaining_gaps", [])),
+            "coverage_gap": hyp.get("coverage_gap", "unknown"),
+            "selection_rationale": _selection_rationale(hyp, selected=idx == 1),
             "selected": idx == 1,
         }
         for idx, hyp in enumerate(ranked, start=1)
@@ -44,3 +48,17 @@ def run(state: RunState) -> RunState:
         ]
     state.node_progress.append("selector")
     return state
+
+
+def _selection_rationale(hypothesis: dict, *, selected: bool) -> str:
+    if selected:
+        if hypothesis.get("revision_improved_confidence"):
+            return (
+                "Selected after revision improved confidence while preserving the strongest "
+                "final_support_score among alternatives."
+            )
+        return "Selected because revised scoring held the lead on support and contradiction risk remained manageable."
+    return (
+        "Rejected because revised outputs remained weaker: lower final_support_score/confidence "
+        "or unresolved contradiction and coverage gaps."
+    )

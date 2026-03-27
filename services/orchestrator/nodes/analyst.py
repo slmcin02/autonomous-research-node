@@ -47,6 +47,18 @@ def run(state: RunState) -> RunState:
                 "confidence": hypothesis.get("confidence", 0.4),
             }
         )
+        hypothesis["synthesis_v1"] = {
+            "hypothesis_id": hypothesis["hypothesis_id"],
+            "statement": hypothesis["statement"],
+            "findings": hyp_findings,
+            "claims": [f"Support trajectory for {hypothesis['hypothesis_id']}"],
+            "open_questions": (
+                []
+                if len(hyp_findings) >= 2
+                else [f"Need broader independent evidence for hypothesis {hypothesis['hypothesis_id']}."]
+            ),
+            "confidence": hypothesis.get("confidence", 0.4),
+        }
     synthesis = {
         "run_id": state.run_id,
         "query": state.user_query,

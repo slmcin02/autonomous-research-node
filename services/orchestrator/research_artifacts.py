@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = "2026-03-research-quality-v1"
+SCHEMA_VERSION = "2026-03-research-quality-v2-revision"
 EXPECTED_ARTIFACTS = ("hypotheses", "evidence_package", "synthesis", "critique", "final_result", "run_summary")
 
 
@@ -105,6 +105,17 @@ def validate_hypotheses(payload: dict[str, Any]) -> list[str]:
         "confidence",
         "contradiction_flag",
         "coverage_gap",
+        "synthesis_v1",
+        "critique_v1",
+        "synthesis_v2",
+        "revision_notes",
+        "revision_applied",
+        "revision_improved_confidence",
+        "revision_remaining_gaps",
+        "final_support_score",
+        "final_confidence",
+        "final_contradiction_flag",
+        "revision_quality_signals",
     }
     for idx, item in enumerate(hypotheses):
         missing = sorted(field for field in required_fields if field not in item)
@@ -131,6 +142,13 @@ def validate_synthesis(payload: dict[str, Any]) -> list[str]:
         errors.append("claims must be a non-empty list")
     if not isinstance(payload.get("per_hypothesis_synthesis"), list):
         errors.append("per_hypothesis_synthesis must be a list")
+    revision_stage = payload.get("revision_stage")
+    if not isinstance(revision_stage, dict):
+        errors.append("revision_stage must be a dict")
+    elif not isinstance(revision_stage.get("per_hypothesis_revision"), list):
+        errors.append("revision_stage.per_hypothesis_revision must be a list")
+    if not isinstance(payload.get("revision_quality_signals"), list):
+        errors.append("revision_quality_signals must be a list")
     return errors
 
 
@@ -148,6 +166,8 @@ def validate_critique(payload: dict[str, Any]) -> list[str]:
         errors.append("contradictions must be a list")
     if not isinstance(payload.get("per_hypothesis_critique"), list):
         errors.append("per_hypothesis_critique must be a list")
+    if not isinstance(payload.get("revision_rescoring"), list):
+        errors.append("revision_rescoring must be a list")
     return errors
 
 
@@ -165,6 +185,8 @@ def validate_final_result(payload: dict[str, Any]) -> list[str]:
         errors.append("missing selected_hypothesis_id")
     if not isinstance(payload.get("hypothesis_ranking"), list):
         errors.append("hypothesis_ranking must be a list")
+    if not isinstance(payload.get("revision_quality_signals"), list):
+        errors.append("revision_quality_signals must be a list")
     return errors
 
 
@@ -237,6 +259,13 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
     hypothesis_ids = {entry.get("hypothesis_id") for entry in available["hypotheses"].get("hypotheses", [])}
     if ranking_ids and hypothesis_ids and ranking_ids != hypothesis_ids:
         errors.append(ValidationErrorDetail(artifact="bundle", message="hypothesis ranking ids do not match hypothesis ids"))
+    revision_ids = {
+        entry.get("hypothesis_id")
+        for entry in available["synthesis"].get("revision_stage", {}).get("per_hypothesis_revision", [])
+        if isinstance(entry, dict)
+    }
+    if revision_ids and hypothesis_ids and revision_ids != hypothesis_ids:
+        errors.append(ValidationErrorDetail(artifact="bundle", message="revision hypothesis ids do not match hypothesis ids"))
     return errors
 
 
@@ -289,7 +318,13 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
     if artifact == "synthesis":
         left_claims = [item.get("claim") for item in left_payload.get("findings", [])]
         right_claims = [item.get("claim") for item in right_payload.get("findings", [])]
-        return {"left_findings": len(left_claims), "right_findings": len(right_claims), "claim_changed": left_claims != right_claims}
+        return {
+            "left_findings": len(left_claims),
+            "right_findings": len(right_claims),
+            "claim_changed": left_claims != right_claims,
+            "left_revision_rows": len(left_payload.get("revision_stage", {}).get("per_hypothesis_revision", [])),
+            "right_revision_rows": len(right_payload.get("revision_stage", {}).get("per_hypothesis_revision", [])),
+        }
     if artifact == "critique":
         return {
             "left_verdict": left_payload.get("verdict"),
@@ -303,6 +338,8 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_claims": len(right_payload.get("claims", [])),
             "left_run_fingerprint": left_payload.get("run_metadata", {}).get("run_fingerprint"),
             "right_run_fingerprint": right_payload.get("run_metadata", {}).get("run_fingerprint"),
+            "left_selected_hypothesis_id": left_payload.get("selected_hypothesis_id"),
+            "right_selected_hypothesis_id": right_payload.get("selected_hypothesis_id"),
         }
     if artifact == "run_summary":
         return {

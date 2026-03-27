@@ -58,6 +58,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "selected_hypothesis_id": state.selected_hypothesis_id,
         "hypothesis_ranking": state.hypothesis_ranking,
         "rejected_hypotheses": [r for r in state.hypothesis_ranking if not r.get("selected")],
+        "revision_quality_signals": [h.get("revision_quality_signals", {}) for h in state.hypotheses],
         "node_progress": [*state.node_progress, "archivist"],
     }
 

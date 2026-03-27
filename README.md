@@ -102,13 +102,15 @@ Contract checks are enforced via `scripts/validate_integrations.py` and can be m
 
 ## End-to-end research cycle (phase 2 reasoning-core wave)
 
-Run a complete local-first fallback research cycle with hypothesis-driven reasoning
-(intake -> multi-hypothesis planning -> per-hypothesis retrieval + scoring -> per-hypothesis synthesis -> per-hypothesis critique -> ranking/selection -> archive):
+Run a complete local-first fallback research cycle with hypothesis-driven revision reasoning
+(intake -> multi-hypothesis planning -> per-hypothesis retrieval + scoring -> first-pass synthesis -> first-pass critique -> revision/rescoring -> revised selector -> archive):
 
 ```bash
 make research-fallback
 # or explicit target for hypothesis-driven fallback runs
 make research-hypothesis-fallback
+# or explicit target for revision-enabled fallback runs
+make research-revision-fallback
 ```
 
 Direct command form:
@@ -143,6 +145,14 @@ RUN_ID=<run_id> make inspect-ranked-hypotheses
 python scripts/inspect_ranked_hypotheses.py --run-id <run_id> --artifacts-dir artifacts
 ```
 
+Inspect revision outputs:
+
+```bash
+RUN_ID=<run_id> make inspect-revision-outputs
+# or
+python scripts/inspect_revision_outputs.py --run-id <run_id> --artifacts-dir artifacts
+```
+
 Compare two runs locally:
 
 ```bash
@@ -160,19 +170,19 @@ make research-e2e
 ### Research artifacts produced per run
 
 Each run writes artifacts under `artifacts/runs/<run_id>/`:
-- `hypotheses.json` (candidate hypotheses + scoring fields + ranking + selected hypothesis id)
+- `hypotheses.json` (candidate hypotheses + first-pass + revision fields + final scores + ranking + selected hypothesis id)
 - `evidence_package.json` (source-aware evidence list with snippets, ranking metadata, and inclusion reasons)
-- `synthesis.json` (per-hypothesis structured findings/claims/open questions + evidence references)
-- `critique.json` (per-hypothesis weaknesses/missing evidence/contradictions/uncertainty/revision recommendations)
-- `final_result.json` (winning hypothesis + ranking rationale + rejected alternatives archive)
+- `synthesis.json` (first-pass synthesis + revision-stage synthesis_v2 + revision quality signals)
+- `critique.json` (first-pass critique + critique-informed revision rescoring summary)
+- `final_result.json` (winning hypothesis + revision-aware ranking rationale + rejected alternatives archive)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 
-Artifact schema contract highlights (`artifact_schema_version=2026-03-research-quality-v1`):
-- `hypotheses`: each hypothesis includes `hypothesis_id`, `statement`, `rationale`, `status`, `support_score`, `confidence`, `contradiction_flag`, and `coverage_gap`, plus ranking + selection output.
+Artifact schema contract highlights (`artifact_schema_version=2026-03-research-quality-v2-revision`):
+- `hypotheses`: each hypothesis includes first-pass fields plus `synthesis_v1`, `critique_v1`, `synthesis_v2`, `revision_notes`, `revision_applied`, `revision_improved_confidence`, `revision_remaining_gaps`, `final_support_score`, `final_confidence`, and `final_contradiction_flag`.
 - `evidence_package`: ranked evidence entries with source identifiers, snippet/chunk summary, ranking metadata, inclusion reason, and backend metadata.
-- `synthesis`: explicit findings (`claim`, `evidence_ids`, `confidence`) plus `per_hypothesis_synthesis` outputs.
-- `critique`: top-level checks plus `per_hypothesis_critique`.
-- `final_result`: consolidated claims + selected hypothesis/ranking metadata + run reproducibility snapshot.
+- `synthesis`: explicit findings (`claim`, `evidence_ids`, `confidence`) plus `per_hypothesis_synthesis`, `revision_stage`, and `revision_quality_signals`.
+- `critique`: top-level checks plus `per_hypothesis_critique` and `revision_rescoring`.
+- `final_result`: consolidated claims + revised hypothesis ranking metadata + revision quality signals + reproducibility snapshot.
 - `run_summary`: deterministic run metadata snapshot and artifact index, including generation timestamp.
 
 `scripts/validate_run_artifacts.py` validates per-artifact contracts **and** cross-artifact consistency (run-id alignment, schema-version alignment, and synthesis evidence references).
