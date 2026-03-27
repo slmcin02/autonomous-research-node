@@ -40,6 +40,10 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "evidence_package": f"{artifacts_dir}/runs/{state.run_id}/evidence_package.json",
         "synthesis": f"{artifacts_dir}/runs/{state.run_id}/synthesis.json",
         "critique": f"{artifacts_dir}/runs/{state.run_id}/critique.json",
+        "evidence_gap_records": f"{artifacts_dir}/runs/{state.run_id}/evidence_gap_records.json",
+        "followup_retrieval_results": f"{artifacts_dir}/runs/{state.run_id}/followup_retrieval_results.json",
+        "challenger_retrieval_results": f"{artifacts_dir}/runs/{state.run_id}/challenger_retrieval_results.json",
+        "readjudication_deltas": f"{artifacts_dir}/runs/{state.run_id}/readjudication_deltas.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
     }
@@ -69,6 +73,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "hypothesis_ranking": state.hypothesis_ranking,
         "rejected_hypotheses": [r for r in state.hypothesis_ranking if not r.get("selected")],
         "revision_quality_signals": [h.get("revision_quality_signals", {}) for h in state.hypotheses],
+        "evidence_gap_records": state.evidence_gap_records,
+        "followup_retrieval_results": state.followup_retrieval_results,
+        "challenger_retrieval_results": state.challenger_retrieval_results,
+        "readjudication_deltas": state.readjudication_deltas,
+        "adaptive_reasoning_summary": state.adaptive_reasoning_summary,
         "node_progress": [*state.node_progress, "archivist"],
     }
 
@@ -85,6 +94,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "hypothesis_count": len(state.hypotheses),
         "selected_hypothesis_id": state.selected_hypothesis_id,
         "epistemic_scorecard": epistemic_scorecard,
+        "adaptive_reasoning_summary": state.adaptive_reasoning_summary,
     }
     validate_or_raise(
         {
@@ -92,6 +102,26 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "evidence_package": state.evidence_package,
             "synthesis": state.synthesis_output,
             "critique": state.critique_output,
+            "evidence_gap_records": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "records": state.evidence_gap_records,
+            },
+            "followup_retrieval_results": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "results": state.followup_retrieval_results,
+            },
+            "challenger_retrieval_results": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "results": state.challenger_retrieval_results,
+            },
+            "readjudication_deltas": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "deltas": state.readjudication_deltas,
+            },
             "final_result": final_result,
             "run_summary": summary,
         }
@@ -103,6 +133,46 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     )
     state.artifact_paths["synthesis"] = write_run_artifact(artifacts_dir, state.run_id, "synthesis", state.synthesis_output)
     state.artifact_paths["critique"] = write_run_artifact(artifacts_dir, state.run_id, "critique", state.critique_output)
+    state.artifact_paths["evidence_gap_records"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "evidence_gap_records",
+        {
+            "run_id": state.run_id,
+            "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+            "records": state.evidence_gap_records,
+        },
+    )
+    state.artifact_paths["followup_retrieval_results"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "followup_retrieval_results",
+        {
+            "run_id": state.run_id,
+            "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+            "results": state.followup_retrieval_results,
+        },
+    )
+    state.artifact_paths["challenger_retrieval_results"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "challenger_retrieval_results",
+        {
+            "run_id": state.run_id,
+            "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+            "results": state.challenger_retrieval_results,
+        },
+    )
+    state.artifact_paths["readjudication_deltas"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "readjudication_deltas",
+        {
+            "run_id": state.run_id,
+            "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+            "deltas": state.readjudication_deltas,
+        },
+    )
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
     summary["artifact_paths"] = {**state.artifact_paths, "run_summary": expected_artifact_paths["run_summary"]}
     state.artifact_paths["run_summary"] = write_run_artifact(artifacts_dir, state.run_id, "run_summary", summary)

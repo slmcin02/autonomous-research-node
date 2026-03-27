@@ -38,7 +38,7 @@ def test_validate_and_compare_run_scripts(tmp_path: Path) -> None:
     )
     validate_payload = json.loads(validate.stdout)
     assert validate_payload["ok"] is True
-    assert validate_payload["artifact_count"] == 6
+    assert validate_payload["artifact_count"] == 10
 
     inspect_ranked = subprocess.run(
         [

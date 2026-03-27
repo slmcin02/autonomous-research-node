@@ -9,7 +9,18 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = "2026-03-research-quality-v3-epistemic"
-EXPECTED_ARTIFACTS = ("hypotheses", "evidence_package", "synthesis", "critique", "final_result", "run_summary")
+EXPECTED_ARTIFACTS = (
+    "hypotheses",
+    "evidence_package",
+    "synthesis",
+    "critique",
+    "evidence_gap_records",
+    "followup_retrieval_results",
+    "challenger_retrieval_results",
+    "readjudication_deltas",
+    "final_result",
+    "run_summary",
+)
 VERDICTS = {"supported", "mixed", "unresolved", "unsupported"}
 
 
@@ -219,6 +230,82 @@ def validate_critique(payload: dict[str, Any]) -> list[str]:
     return errors
 
 
+def validate_evidence_gap_records(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    records = payload.get("records")
+    if not isinstance(records, list):
+        errors.append("records must be a list")
+        return errors
+    required = {
+        "gap_id",
+        "hypothesis_id",
+        "claim_id",
+        "gap_type",
+        "description",
+        "priority",
+        "suggested_followup_query",
+        "suggested_challenger_query",
+    }
+    for idx, row in enumerate(records):
+        if not isinstance(row, dict):
+            errors.append(f"records[{idx}] must be an object")
+            continue
+        missing = sorted(field for field in required if field not in row)
+        if missing:
+            errors.append(f"records[{idx}] missing fields: {', '.join(missing)}")
+    return errors
+
+
+def _validate_targeted_retrieval(payload: dict[str, Any], *, field: str = "results") -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    results = payload.get(field)
+    if not isinstance(results, list):
+        errors.append(f"{field} must be a list")
+        return errors
+    for idx, row in enumerate(results):
+        if not isinstance(row, dict):
+            errors.append(f"{field}[{idx}] must be an object")
+            continue
+        for required in ("query_id", "stage", "gap_id", "hypothesis_id", "claim_id", "query", "evidence_refs"):
+            if required not in row:
+                errors.append(f"{field}[{idx}] missing {required}")
+        if not isinstance(row.get("evidence_refs"), list):
+            errors.append(f"{field}[{idx}].evidence_refs must be a list")
+    return errors
+
+
+def validate_followup_retrieval_results(payload: dict[str, Any]) -> list[str]:
+    return _validate_targeted_retrieval(payload)
+
+
+def validate_challenger_retrieval_results(payload: dict[str, Any]) -> list[str]:
+    return _validate_targeted_retrieval(payload)
+
+
+def validate_readjudication_deltas(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    deltas = payload.get("deltas")
+    if not isinstance(deltas, list):
+        errors.append("deltas must be a list")
+        return errors
+    for idx, row in enumerate(deltas):
+        if not isinstance(row, dict):
+            errors.append(f"deltas[{idx}] must be an object")
+            continue
+        for required in ("hypothesis_id", "before_adjudication", "after_adjudication", "claim_deltas"):
+            if required not in row:
+                errors.append(f"deltas[{idx}] missing {required}")
+        if not isinstance(row.get("claim_deltas"), list):
+            errors.append(f"deltas[{idx}].claim_deltas must be a list")
+    return errors
+
+
 def _validate_epistemic_scorecard(scorecard: dict[str, Any], *, prefix: str = "epistemic_scorecard") -> list[str]:
     errors: list[str] = []
     required = {
@@ -261,6 +348,8 @@ def validate_final_result(payload: dict[str, Any]) -> list[str]:
         errors.append("hypothesis_ranking must be a list")
     if not isinstance(payload.get("revision_quality_signals"), list):
         errors.append("revision_quality_signals must be a list")
+    if not isinstance(payload.get("adaptive_reasoning_summary"), dict):
+        errors.append("adaptive_reasoning_summary must be a dict")
     if not isinstance(payload.get("selected_claim_ledger"), list):
         errors.append("selected_claim_ledger must be a list")
     else:
@@ -290,6 +379,8 @@ def validate_run_summary(payload: dict[str, Any]) -> list[str]:
         errors.append("epistemic_scorecard must be a dict")
     else:
         errors.extend(_validate_epistemic_scorecard(payload["epistemic_scorecard"], prefix="run_summary.epistemic_scorecard"))
+    if not isinstance(payload.get("adaptive_reasoning_summary"), dict):
+        errors.append("adaptive_reasoning_summary must be a dict")
     return errors
 
 
@@ -299,6 +390,10 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "evidence_package": validate_evidence_package,
         "synthesis": validate_synthesis,
         "critique": validate_critique,
+        "evidence_gap_records": validate_evidence_gap_records,
+        "followup_retrieval_results": validate_followup_retrieval_results,
+        "challenger_retrieval_results": validate_challenger_retrieval_results,
+        "readjudication_deltas": validate_readjudication_deltas,
         "final_result": validate_final_result,
         "run_summary": validate_run_summary,
     }
@@ -400,6 +495,89 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                     message=f"epistemic_scorecard strongest_contradicting_evidence_ids contains unknown evidence_id {evidence_id}",
                 )
             )
+
+    gap_records = available["evidence_gap_records"].get("records", [])
+    gap_ids = {row.get("gap_id") for row in gap_records if isinstance(row, dict) and row.get("gap_id")}
+    valid_hypothesis_ids = {entry.get("hypothesis_id") for entry in available["hypotheses"].get("hypotheses", [])}
+    valid_claim_ids = {
+        claim.get("claim_id")
+        for hyp in available["hypotheses"].get("hypotheses", [])
+        for claim in hyp.get("claim_ledger", [])
+        if isinstance(claim, dict) and claim.get("claim_id")
+    }
+    for artifact_name in ("followup_retrieval_results", "challenger_retrieval_results"):
+        results = available[artifact_name].get("results", [])
+        for idx, row in enumerate(results):
+            if row.get("gap_id") not in gap_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact=artifact_name,
+                        message=f"results[{idx}] references unknown gap_id {row.get('gap_id')}",
+                    )
+                )
+            if row.get("hypothesis_id") not in valid_hypothesis_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact=artifact_name,
+                        message=f"results[{idx}] references unknown hypothesis_id {row.get('hypothesis_id')}",
+                    )
+                )
+            if row.get("claim_id") not in valid_claim_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact=artifact_name,
+                        message=f"results[{idx}] references unknown claim_id {row.get('claim_id')}",
+                    )
+                )
+            expected_stage = "followup" if artifact_name == "followup_retrieval_results" else "challenger"
+            if row.get("stage") != expected_stage:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact=artifact_name,
+                        message=f"results[{idx}] stage must be {expected_stage}",
+                    )
+                )
+    for idx, evidence_item in enumerate(available["evidence_package"].get("evidence", [])):
+        provenance = evidence_item.get("adaptive_provenance", {})
+        stage = provenance.get("stage")
+        if stage not in {"initial", "followup", "challenger"}:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="evidence_package",
+                    message=f"evidence[{idx}] adaptive_provenance.stage must be one of initial/followup/challenger",
+                )
+            )
+        if stage in {"followup", "challenger"}:
+            if provenance.get("gap_id") not in gap_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact="evidence_package",
+                        message=f"evidence[{idx}] adaptive provenance references unknown gap_id",
+                    )
+                )
+            if provenance.get("claim_id") not in valid_claim_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact="evidence_package",
+                        message=f"evidence[{idx}] adaptive provenance references unknown claim_id",
+                    )
+                )
+    for idx, row in enumerate(available["readjudication_deltas"].get("deltas", [])):
+        if row.get("hypothesis_id") not in valid_hypothesis_ids:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="readjudication_deltas",
+                    message=f"deltas[{idx}] references unknown hypothesis_id {row.get('hypothesis_id')}",
+                )
+            )
+        for cidx, claim_delta in enumerate(row.get("claim_deltas", [])):
+            if claim_delta.get("claim_id") not in valid_claim_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact="readjudication_deltas",
+                        message=f"deltas[{idx}].claim_deltas[{cidx}] references unknown claim_id",
+                    )
+                )
     return errors
 
 
@@ -502,6 +680,10 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
                 "left": left_scorecard.get("final_confidence_rationale"),
                 "right": right_scorecard.get("final_confidence_rationale"),
             },
+            "adaptive_reasoning_summary": {
+                "left": left_payload.get("adaptive_reasoning_summary", {}),
+                "right": right_payload.get("adaptive_reasoning_summary", {}),
+            },
         }
     if artifact == "run_summary":
         return {
@@ -511,6 +693,27 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_generated_at_utc": right_payload.get("generated_at_utc"),
             "left_epistemic": left_payload.get("epistemic_scorecard", {}),
             "right_epistemic": right_payload.get("epistemic_scorecard", {}),
+            "adaptive_reasoning_summary": {
+                "left": left_payload.get("adaptive_reasoning_summary", {}),
+                "right": right_payload.get("adaptive_reasoning_summary", {}),
+            },
+        }
+    if artifact in {"evidence_gap_records", "followup_retrieval_results", "challenger_retrieval_results", "readjudication_deltas"}:
+        left_rows = left_payload.get("records", left_payload.get("results", left_payload.get("deltas", [])))
+        right_rows = right_payload.get("records", right_payload.get("results", right_payload.get("deltas", [])))
+        return {
+            "left_count": len(left_rows),
+            "right_count": len(right_rows),
+            "left_ids": sorted(
+                str(item.get("gap_id") or item.get("query_id") or item.get("hypothesis_id"))
+                for item in left_rows
+                if isinstance(item, dict)
+            )[:20],
+            "right_ids": sorted(
+                str(item.get("gap_id") or item.get("query_id") or item.get("hypothesis_id"))
+                for item in right_rows
+                if isinstance(item, dict)
+            )[:20],
         }
     if artifact == "hypotheses":
         return {

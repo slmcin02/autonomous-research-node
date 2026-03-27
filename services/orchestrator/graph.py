@@ -3,6 +3,7 @@ from __future__ import annotations
 from services.config import get_settings
 from services.observability.tracing import trace_event
 from services.orchestrator.nodes import (
+    adaptive_reasoner,
     analyst,
     archivist,
     causal_refuter,
@@ -85,6 +86,7 @@ class OrchestratorGraph:
             ("analyst", analyst.run),
             ("critic", critic.run),
             ("reviser", reviser.run),
+            ("adaptive_reasoner", lambda s: adaptive_reasoner.run(s, self.retrieval_store, self.tracer)),
             ("selector", selector.run),
             ("causal_refuter", lambda s: causal_refuter.run(s, self.duck_client, self.tracer)),
             ("formal_verifier", lambda s: formal_verifier.run(s, settings.artifacts_dir, self.tracer)),

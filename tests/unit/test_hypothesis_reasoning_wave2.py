@@ -131,6 +131,7 @@ def test_per_hypothesis_artifacts_validate() -> None:
             "source": {"source_id": "s1", "source_type": "doc"},
             "inclusion_reason": "reason",
             "ranking": {"score": 0.8},
+            "adaptive_provenance": {"stage": "initial", "gap_id": None, "hypothesis_id": None, "claim_id": None},
         }
     ]
     claim_ledger = adjudicate_claim_ledger(
@@ -253,6 +254,26 @@ def test_per_hypothesis_artifacts_validate() -> None:
                 }
             ],
         },
+        "evidence_gap_records": {
+            "run_id": "run_wave2",
+            "artifact_schema_version": "2026-03-research-quality-v3-epistemic",
+            "records": [],
+        },
+        "followup_retrieval_results": {
+            "run_id": "run_wave2",
+            "artifact_schema_version": "2026-03-research-quality-v3-epistemic",
+            "results": [],
+        },
+        "challenger_retrieval_results": {
+            "run_id": "run_wave2",
+            "artifact_schema_version": "2026-03-research-quality-v3-epistemic",
+            "results": [],
+        },
+        "readjudication_deltas": {
+            "run_id": "run_wave2",
+            "artifact_schema_version": "2026-03-research-quality-v3-epistemic",
+            "deltas": [],
+        },
         "final_result": {
             "run_id": "run_wave2",
             "claims": [],
@@ -262,11 +283,16 @@ def test_per_hypothesis_artifacts_validate() -> None:
             "epistemic_scorecard": scorecard,
             "hypothesis_ranking": [{"hypothesis_id": "h1"}],
             "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 0}],
+            "adaptive_reasoning_summary": {},
             "artifact_schema_versions": {
                 "hypotheses": "2026-03-research-quality-v3-epistemic",
                 "evidence_package": "2026-03-research-quality-v3-epistemic",
                 "synthesis": "2026-03-research-quality-v3-epistemic",
                 "critique": "2026-03-research-quality-v3-epistemic",
+                "evidence_gap_records": "2026-03-research-quality-v3-epistemic",
+                "followup_retrieval_results": "2026-03-research-quality-v3-epistemic",
+                "challenger_retrieval_results": "2026-03-research-quality-v3-epistemic",
+                "readjudication_deltas": "2026-03-research-quality-v3-epistemic",
                 "final_result": "2026-03-research-quality-v3-epistemic",
                 "run_summary": "2026-03-research-quality-v3-epistemic",
             },
@@ -278,12 +304,17 @@ def test_per_hypothesis_artifacts_validate() -> None:
                 "evidence_package": "e",
                 "synthesis": "s",
                 "critique": "c",
+                "evidence_gap_records": "g",
+                "followup_retrieval_results": "fu",
+                "challenger_retrieval_results": "ch",
+                "readjudication_deltas": "rd",
                 "final_result": "f",
                 "run_summary": "r",
             },
             "run_metadata": {},
             "generated_at_utc": "2026-03-26T00:00:00+00:00",
             "epistemic_scorecard": scorecard,
+            "adaptive_reasoning_summary": {},
         },
     }
     validate_or_raise(payload)

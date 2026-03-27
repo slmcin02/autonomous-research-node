@@ -111,6 +111,8 @@ make research-fallback
 make research-hypothesis-fallback
 # or explicit target for revision-enabled fallback runs
 make research-revision-fallback
+# explicit adaptive evidence-gap closure + challenger retrieval wave
+make research-adaptive-fallback
 ```
 
 Direct command form:
@@ -135,6 +137,8 @@ RUN_ID=<run_id> make validate-run-artifacts
 BUNDLE=<path_to_epistemic_eval_bundle.json> make validate-epistemic-artifacts
 # or
 python scripts/validate_run_artifacts.py --run-id <run_id> --artifacts-dir artifacts
+# adaptive artifact-only validation
+python scripts/validate_adaptive_reasoning_artifacts.py --run-id <run_id> --artifacts-dir artifacts
 ```
 
 Inspect ranked hypotheses:
@@ -162,6 +166,16 @@ RUN_ID=<run_id> make inspect-claim-ledger
 python scripts/inspect_claim_ledger.py --run-id <run_id> --artifacts-dir artifacts
 ```
 
+Inspect adaptive evidence gaps and readjudication deltas:
+
+```bash
+RUN_ID=<run_id> make inspect-evidence-gaps
+RUN_ID=<run_id> make inspect-readjudication-deltas
+# or
+python scripts/inspect_evidence_gaps.py --run-id <run_id> --artifacts-dir artifacts
+python scripts/inspect_readjudication_deltas.py --run-id <run_id> --artifacts-dir artifacts
+```
+
 Compare two runs locally:
 
 ```bash
@@ -185,6 +199,10 @@ Each run writes artifacts under `artifacts/runs/<run_id>/`:
 - `evidence_package.json` (source-aware evidence list with snippets, ranking metadata, and inclusion reasons)
 - `synthesis.json` (first-pass synthesis + revision-stage synthesis_v2 + revision quality signals)
 - `critique.json` (first-pass critique + critique-informed revision rescoring summary)
+- `evidence_gap_records.json` (machine-readable evidence-gap detections with bounded follow-up/challenger suggestions)
+- `followup_retrieval_results.json` (targeted support-seeking retrieval runs linked to gap IDs)
+- `challenger_retrieval_results.json` (disconfirming/alternative-explanation retrieval runs linked to gap IDs)
+- `readjudication_deltas.json` (before/after claim-level adjudication deltas after adaptive retrieval)
 - `final_result.json` (winning hypothesis + revision-aware ranking rationale + rejected alternatives archive)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 
