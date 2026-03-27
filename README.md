@@ -364,6 +364,29 @@ Epistemic challenge-suite artifacts are emitted to `artifacts/eval/epistemic/<su
 - `stress_test_summary.json`
 - `epistemic_eval_bundle.json`
 
+Phase 2J benchmark-governance artifacts are emitted per run in `artifacts/runs/<run_id>/`:
+- `benchmark_corpus_manifest.json`
+- `benchmark_results.json`
+- `acceptance_gate_results.json`
+- `promotion_decision_report.json`
+- `trust_signal_summary.json`
+
+Run benchmark/governance tooling with:
+
+```bash
+# Evaluate benchmark corpus against an existing run bundle
+RUN_ID=<run_id> make run-benchmark-corpus
+
+# Validate benchmark/governance artifact contracts
+RUN_ID=<run_id> make validate-benchmark-artifacts
+
+# Inspect acceptance gates + promotion decision + trust signals
+RUN_ID=<run_id> make inspect-promotion-decision
+
+# Compare benchmark bundles across two runs
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-benchmark-bundles
+```
+
 Regression checks are designed to make it obvious when:
 - retrieval relevance drops below golden thresholds
 - diagnostics mode/status reporting changes unexpectedly

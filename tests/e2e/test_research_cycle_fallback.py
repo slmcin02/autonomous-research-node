@@ -61,6 +61,11 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
         "structural_parity_report",
         "mode_quality_delta_report",
         "real_mode_readiness_report",
+        "benchmark_corpus_manifest",
+        "benchmark_results",
+        "acceptance_gate_results",
+        "promotion_decision_report",
+        "trust_signal_summary",
         "final_result",
         "run_summary",
     }
@@ -82,6 +87,7 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     delta = json.loads(Path(artifact_paths["cross_run_delta_summary"]).read_text(encoding="utf-8"))
     agenda = json.loads(Path(artifact_paths["research_agenda"]).read_text(encoding="utf-8"))
     queue = json.loads(Path(artifact_paths["top_priority_action_queue"]).read_text(encoding="utf-8"))
+    promotion = json.loads(Path(artifact_paths["promotion_decision_report"]).read_text(encoding="utf-8"))
     assert isinstance(final_result.get("selected_claim_ledger"), list)
     assert final_result.get("epistemic_scorecard", {}).get("selected_claim_verdicts") is not None
     assert isinstance(final_result.get("adaptive_reasoning_summary"), dict)
@@ -89,3 +95,4 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     assert "reused_hypotheses_count" in delta
     assert isinstance(agenda.get("agenda_item_ids"), list)
     assert isinstance(queue.get("queue"), list)
+    assert promotion.get("decision")

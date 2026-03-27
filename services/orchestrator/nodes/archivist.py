@@ -2,6 +2,13 @@ import json
 from pathlib import Path
 
 from services.config import get_settings
+from services.eval.benchmark_governance import (
+    build_promotion_decision_report,
+    build_trust_signal_summary,
+    evaluate_acceptance_gates,
+    evaluate_benchmark_corpus,
+    load_benchmark_corpus,
+)
 from services.orchestrator.adjudication import build_epistemic_scorecard
 from services.orchestrator.artifacts import write_run_artifact
 from services.orchestrator.cross_run_memory import (
@@ -78,6 +85,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "structural_parity_report": f"{artifacts_dir}/runs/{state.run_id}/structural_parity_report.json",
         "mode_quality_delta_report": f"{artifacts_dir}/runs/{state.run_id}/mode_quality_delta_report.json",
         "real_mode_readiness_report": f"{artifacts_dir}/runs/{state.run_id}/real_mode_readiness_report.json",
+        "benchmark_corpus_manifest": f"{artifacts_dir}/runs/{state.run_id}/benchmark_corpus_manifest.json",
+        "benchmark_results": f"{artifacts_dir}/runs/{state.run_id}/benchmark_results.json",
+        "acceptance_gate_results": f"{artifacts_dir}/runs/{state.run_id}/acceptance_gate_results.json",
+        "promotion_decision_report": f"{artifacts_dir}/runs/{state.run_id}/promotion_decision_report.json",
+        "trust_signal_summary": f"{artifacts_dir}/runs/{state.run_id}/trust_signal_summary.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
     }
@@ -249,6 +261,39 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         mode_label=mode_capability_manifest.get("mode_label", "unknown"),
         deltas=previous_quality_deltas,
     )
+    benchmark_corpus_path = Path(__file__).resolve().parents[3] / "benchmarks" / "corpus" / "phase2j_elite_benchmark_corpus.json"
+    benchmark_corpus_manifest = load_benchmark_corpus(benchmark_corpus_path)
+    benchmark_artifact_view = {
+        "final_result": final_result,
+        "research_agenda": state.research_agenda,
+        "agenda_items": agenda_artifacts["agenda_items"],
+        "agenda_priority_scores": agenda_artifacts["agenda_priority_scores"],
+        "structural_parity_report": structural_parity_report,
+        "mode_capability_manifest": mode_capability_manifest,
+        "real_mode_readiness_report": real_mode_readiness_report,
+    }
+    benchmark_results = evaluate_benchmark_corpus(corpus_manifest=benchmark_corpus_manifest, artifacts=benchmark_artifact_view)
+    benchmark_results["artifact_schema_version"] = state.run_metadata.get("artifact_schema_version")
+    benchmark_results["run_id"] = state.run_id
+    acceptance_gate_results = evaluate_acceptance_gates(
+        artifacts=benchmark_artifact_view,
+        benchmark_results=benchmark_results,
+        artifact_validation_errors=[],
+    )
+    acceptance_gate_results["artifact_schema_version"] = state.run_metadata.get("artifact_schema_version")
+    trust_signal_summary = build_trust_signal_summary(
+        artifacts=benchmark_artifact_view,
+        benchmark_results=benchmark_results,
+        gate_results=acceptance_gate_results,
+    )
+    trust_signal_summary["artifact_schema_version"] = state.run_metadata.get("artifact_schema_version")
+    promotion_decision_report = build_promotion_decision_report(
+        artifacts=benchmark_artifact_view,
+        benchmark_results=benchmark_results,
+        gate_results=acceptance_gate_results,
+        trust_signals=trust_signal_summary,
+    )
+    promotion_decision_report["artifact_schema_version"] = state.run_metadata.get("artifact_schema_version")
 
     summary = {
         "run_id": state.run_id,
@@ -273,6 +318,10 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "structural_parity_report": structural_parity_report,
         "mode_quality_delta_report": mode_quality_delta_report,
         "real_mode_readiness_report": real_mode_readiness_report,
+        "benchmark_results": benchmark_results,
+        "acceptance_gate_results": acceptance_gate_results,
+        "promotion_decision_report": promotion_decision_report,
+        "trust_signal_summary": trust_signal_summary,
     }
     validate_or_raise(
         {
@@ -327,6 +376,15 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "structural_parity_report": structural_parity_report,
             "mode_quality_delta_report": mode_quality_delta_report,
             "real_mode_readiness_report": real_mode_readiness_report,
+            "benchmark_corpus_manifest": {
+                **benchmark_corpus_manifest,
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+            },
+            "benchmark_results": benchmark_results,
+            "acceptance_gate_results": acceptance_gate_results,
+            "promotion_decision_report": promotion_decision_report,
+            "trust_signal_summary": trust_signal_summary,
             "final_result": final_result,
             "run_summary": summary,
         }
@@ -465,6 +523,28 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     )
     state.artifact_paths["real_mode_readiness_report"] = write_run_artifact(
         artifacts_dir, state.run_id, "real_mode_readiness_report", real_mode_readiness_report
+    )
+    state.artifact_paths["benchmark_corpus_manifest"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "benchmark_corpus_manifest",
+        {
+            **benchmark_corpus_manifest,
+            "run_id": state.run_id,
+            "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+        },
+    )
+    state.artifact_paths["benchmark_results"] = write_run_artifact(
+        artifacts_dir, state.run_id, "benchmark_results", benchmark_results
+    )
+    state.artifact_paths["acceptance_gate_results"] = write_run_artifact(
+        artifacts_dir, state.run_id, "acceptance_gate_results", acceptance_gate_results
+    )
+    state.artifact_paths["promotion_decision_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "promotion_decision_report", promotion_decision_report
+    )
+    state.artifact_paths["trust_signal_summary"] = write_run_artifact(
+        artifacts_dir, state.run_id, "trust_signal_summary", trust_signal_summary
     )
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
     summary["artifact_paths"] = {**state.artifact_paths, "run_summary": expected_artifact_paths["run_summary"]}
