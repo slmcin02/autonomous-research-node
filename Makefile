@@ -11,6 +11,7 @@
 	generate-mode-capability-manifest validate-adapter-contracts validate-structural-parity inspect-real-mode-readiness compare-modes \
 	inspect-claim-ledger inspect-cross-run-memory generate-cross-run-memory-snapshot validate-cross-run-artifacts \
 	generate-research-agenda inspect-research-agenda inspect-top-action-queue validate-agenda-artifacts compare-agenda-runs \
+	run-benchmark-corpus validate-benchmark-artifacts inspect-promotion-decision compare-benchmark-bundles \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
@@ -211,3 +212,15 @@ validate-agenda-artifacts:
 
 compare-agenda-runs:
 	python scripts/compare_research_agendas.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+run-benchmark-corpus:
+	python scripts/run_benchmark_corpus.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-benchmark-artifacts:
+	python scripts/validate_benchmark_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-promotion-decision:
+	python scripts/inspect_promotion_decision.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-benchmark-bundles:
+	python scripts/compare_benchmark_bundles.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

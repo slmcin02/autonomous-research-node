@@ -72,6 +72,11 @@ def _valid_bundle() -> dict:
         "structural_parity_report": "spr",
         "mode_quality_delta_report": "mqd",
         "real_mode_readiness_report": "rmr",
+        "benchmark_corpus_manifest": "bcm",
+        "benchmark_results": "br",
+        "acceptance_gate_results": "agr",
+        "promotion_decision_report": "pdr",
+        "trust_signal_summary": "tss",
         "final_result": "k",
         "run_summary": "m",
     }
@@ -321,6 +326,61 @@ def _valid_bundle() -> dict:
             "blockers": [],
             "checks": {},
         },
+        "benchmark_corpus_manifest": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "corpus_id": "phase2j",
+            "cases": [
+                {
+                    "case_id": "c1",
+                    "family": "reasoning_quality",
+                    "description": "d",
+                    "inputs": {"metric": "reasoning_supported_or_mixed_rate"},
+                    "expected_outcomes": {"target_behavior": "good"},
+                    "expected_thresholds": {"min": 0.5},
+                    "severity": "high",
+                }
+            ],
+        },
+        "benchmark_results": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "pass_rate": 1.0,
+            "case_results": [{"case_id": "c1", "family": "reasoning_quality", "pass": True}],
+            "family_summary": [{"family": "reasoning_quality", "pass_rate": 1.0}],
+        },
+        "acceptance_gate_results": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "failed_gate_ids": [],
+            "gates": [
+                {
+                    "gate_id": "artifact_integrity_gate",
+                    "status": "pass",
+                    "threshold": {"equals": 0},
+                    "observed_value": 0,
+                    "pass": True,
+                    "rationale": "ok",
+                }
+            ],
+        },
+        "promotion_decision_report": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "decision": "fallback_only_promotable",
+            "evidence": {"failed_gate_ids": []},
+            "justification": "all gates passed in fallback mode",
+        },
+        "trust_signal_summary": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "confidence_discipline_score": 1.0,
+            "contradiction_handling_score": 1.0,
+            "unresolved_item_discipline_score": 1.0,
+            "agenda_quality_score": 1.0,
+            "mode_parity_confidence": 1.0,
+            "benchmark_reliability_summary": {"pass_rate": 1.0},
+        },
         "final_result": {
             "run_id": "run_x",
             "claims": [],
@@ -354,6 +414,11 @@ def _valid_bundle() -> dict:
                     "structural_parity_report",
                     "mode_quality_delta_report",
                     "real_mode_readiness_report",
+                    "benchmark_corpus_manifest",
+                    "benchmark_results",
+                    "acceptance_gate_results",
+                    "promotion_decision_report",
+                    "trust_signal_summary",
                     "final_result",
                     "run_summary",
                 ]

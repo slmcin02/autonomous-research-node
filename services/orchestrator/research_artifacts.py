@@ -8,6 +8,14 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
+from services.eval.benchmark_governance import (
+    validate_acceptance_gate_results,
+    validate_benchmark_corpus_manifest,
+    validate_benchmark_results,
+    validate_promotion_decision_report,
+    validate_trust_signal_summary,
+)
+
 SCHEMA_VERSION = "2026-03-research-quality-v3-epistemic"
 EXPECTED_ARTIFACTS = (
     "hypotheses",
@@ -33,6 +41,11 @@ EXPECTED_ARTIFACTS = (
     "structural_parity_report",
     "mode_quality_delta_report",
     "real_mode_readiness_report",
+    "benchmark_corpus_manifest",
+    "benchmark_results",
+    "acceptance_gate_results",
+    "promotion_decision_report",
+    "trust_signal_summary",
     "final_result",
     "run_summary",
 )
@@ -698,6 +711,11 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "structural_parity_report": validate_structural_parity_report,
         "mode_quality_delta_report": validate_mode_quality_delta_report,
         "real_mode_readiness_report": validate_real_mode_readiness_report,
+        "benchmark_corpus_manifest": validate_benchmark_corpus_manifest,
+        "benchmark_results": validate_benchmark_results,
+        "acceptance_gate_results": validate_acceptance_gate_results,
+        "promotion_decision_report": validate_promotion_decision_report,
+        "trust_signal_summary": validate_trust_signal_summary,
         "final_result": validate_final_result,
         "run_summary": validate_run_summary,
     }
@@ -1009,6 +1027,50 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
             )
         )
 
+    manifest_cases = available["benchmark_corpus_manifest"].get("cases", [])
+    result_cases = available["benchmark_results"].get("case_results", [])
+    manifest_case_ids = {row.get("case_id") for row in manifest_cases if isinstance(row, dict)}
+    result_case_ids = {row.get("case_id") for row in result_cases if isinstance(row, dict)}
+    if manifest_case_ids and result_case_ids and manifest_case_ids != result_case_ids:
+        errors.append(
+            ValidationErrorDetail(
+                artifact="benchmark_results",
+                message="benchmark_results.case_results must exactly match benchmark_corpus_manifest case_ids",
+            )
+        )
+    manifest_families = {row.get("family") for row in manifest_cases if isinstance(row, dict)}
+    result_families = {
+        row.get("family")
+        for row in available["benchmark_results"].get("family_summary", [])
+        if isinstance(row, dict)
+    }
+    if manifest_families and result_families and not result_families.issubset(manifest_families):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="benchmark_results",
+                message="benchmark_results.family_summary includes unknown family",
+            )
+        )
+    gates = available["acceptance_gate_results"].get("gates", [])
+    gate_ids = {row.get("gate_id") for row in gates if isinstance(row, dict)}
+    failed_gate_ids = set(available["acceptance_gate_results"].get("failed_gate_ids", []))
+    if failed_gate_ids and not failed_gate_ids.issubset(gate_ids):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="acceptance_gate_results",
+                message="failed_gate_ids must be drawn from gates[].gate_id",
+            )
+        )
+    promotion_evidence = available["promotion_decision_report"].get("evidence", {})
+    decision_failed = set(promotion_evidence.get("failed_gate_ids", [])) if isinstance(promotion_evidence, dict) else set()
+    if decision_failed and decision_failed != failed_gate_ids:
+        errors.append(
+            ValidationErrorDetail(
+                artifact="promotion_decision_report",
+                message="promotion decision evidence failed_gate_ids must match acceptance gate results",
+            )
+        )
+
     return errors
 
 
@@ -1239,6 +1301,40 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_top": right_payload.get("what_matters_most_next", []),
             "left_deferred": left_payload.get("should_be_deferred", []),
             "right_deferred": right_payload.get("should_be_deferred", []),
+        }
+    if artifact == "benchmark_results":
+        return {
+            "left_pass_rate": left_payload.get("pass_rate"),
+            "right_pass_rate": right_payload.get("pass_rate"),
+            "left_case_count": left_payload.get("case_count"),
+            "right_case_count": right_payload.get("case_count"),
+            "left_pass_count": left_payload.get("pass_count"),
+            "right_pass_count": right_payload.get("pass_count"),
+            "left_families": left_payload.get("family_summary", []),
+            "right_families": right_payload.get("family_summary", []),
+        }
+    if artifact == "acceptance_gate_results":
+        return {
+            "left_failed_gate_ids": left_payload.get("failed_gate_ids", []),
+            "right_failed_gate_ids": right_payload.get("failed_gate_ids", []),
+            "left_all_passed": left_payload.get("all_passed"),
+            "right_all_passed": right_payload.get("all_passed"),
+        }
+    if artifact == "promotion_decision_report":
+        return {
+            "left_decision": left_payload.get("decision"),
+            "right_decision": right_payload.get("decision"),
+            "left_evidence": left_payload.get("evidence", {}),
+            "right_evidence": right_payload.get("evidence", {}),
+        }
+    if artifact == "trust_signal_summary":
+        return {
+            "left_confidence_discipline": left_payload.get("confidence_discipline_score"),
+            "right_confidence_discipline": right_payload.get("confidence_discipline_score"),
+            "left_contradiction_handling": left_payload.get("contradiction_handling_score"),
+            "right_contradiction_handling": right_payload.get("contradiction_handling_score"),
+            "left_agenda_quality": left_payload.get("agenda_quality_score"),
+            "right_agenda_quality": right_payload.get("agenda_quality_score"),
         }
     if artifact == "run_summary":
         return {

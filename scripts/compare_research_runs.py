@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
+from services.eval.benchmark_governance import compare_benchmark_bundles
 from services.orchestrator.mode_parity import mode_quality_delta
 from services.orchestrator.research_artifacts import compare_runs_payload, load_run_artifacts
 
@@ -30,6 +31,22 @@ def main() -> int:
         "right_readiness": right.get("real_mode_readiness_report", {}).get("readiness", "unknown"),
         "left_parity_status": left.get("structural_parity_report", {}).get("status", "unknown"),
         "right_parity_status": right.get("structural_parity_report", {}).get("status", "unknown"),
+        "benchmark_bundle_compare": compare_benchmark_bundles(
+            {
+                "run_id": args.left_run_id,
+                "benchmark_results": left.get("benchmark_results", {}),
+                "acceptance_gate_results": left.get("acceptance_gate_results", {}),
+                "promotion_decision_report": left.get("promotion_decision_report", {}),
+                "trust_signal_summary": left.get("trust_signal_summary", {}),
+            },
+            {
+                "run_id": args.right_run_id,
+                "benchmark_results": right.get("benchmark_results", {}),
+                "acceptance_gate_results": right.get("acceptance_gate_results", {}),
+                "promotion_decision_report": right.get("promotion_decision_report", {}),
+                "trust_signal_summary": right.get("trust_signal_summary", {}),
+            },
+        ),
     }
     print(json.dumps(payload, indent=2))
     return 0

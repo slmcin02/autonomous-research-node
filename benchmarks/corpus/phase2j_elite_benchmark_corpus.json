@@ -1,0 +1,70 @@
+{
+  "corpus_id": "phase2j-elite-benchmark-corpus",
+  "corpus_version": "2026-03-v1",
+  "description": "Deterministic fallback-safe benchmark cases for promotion governance.",
+  "cases": [
+    {
+      "case_id": "rq_supported_or_mixed_selected_claims",
+      "family": "reasoning_quality",
+      "description": "Selected-claim verdict mix should be mostly supported/mixed under fallback corpus.",
+      "inputs": { "metric": "reasoning_supported_or_mixed_rate" },
+      "expected_outcomes": { "target_behavior": "high supported_or_mixed share" },
+      "expected_thresholds": { "min": 0.5 },
+      "severity": "high"
+    },
+    {
+      "case_id": "av_no_unsupported_high_conf",
+      "family": "adjudication_verdict",
+      "description": "Unsupported claims should not carry high confidence.",
+      "inputs": { "metric": "unsupported_high_confidence_rate" },
+      "expected_outcomes": { "target_behavior": "confidence discipline" },
+      "expected_thresholds": { "max": 0.0 },
+      "severity": "critical"
+    },
+    {
+      "case_id": "cc_contradiction_handling",
+      "family": "contradiction_coverage",
+      "description": "Contradiction pressure should be handled conservatively.",
+      "inputs": { "metric": "contradiction_handling_score" },
+      "expected_outcomes": { "target_behavior": "contradiction-aware adjudication" },
+      "expected_thresholds": { "min": 0.4 },
+      "severity": "high"
+    },
+    {
+      "case_id": "cc_unresolved_discipline",
+      "family": "contradiction_coverage",
+      "description": "Unresolved low-coverage items should remain low-confidence.",
+      "inputs": { "metric": "unresolved_item_discipline_score" },
+      "expected_outcomes": { "target_behavior": "unresolved-item discipline" },
+      "expected_thresholds": { "min": 0.8 },
+      "severity": "high"
+    },
+    {
+      "case_id": "arc_convergence_bounded",
+      "family": "adaptive_retrieval_convergence",
+      "description": "Adaptive reasoning should converge with bounded stop criteria.",
+      "inputs": { "metric": "adaptive_convergence_score" },
+      "expected_outcomes": { "target_behavior": "bounded convergence with stop rules fired" },
+      "expected_thresholds": { "min": 1.0 },
+      "severity": "critical"
+    },
+    {
+      "case_id": "rana_agenda_quality",
+      "family": "research_agenda_next_action",
+      "description": "Research agenda artifacts should be internally consistent.",
+      "inputs": { "metric": "agenda_quality_score" },
+      "expected_outcomes": { "target_behavior": "high agenda consistency and actionable queue" },
+      "expected_thresholds": { "min": 0.75 },
+      "severity": "medium"
+    },
+    {
+      "case_id": "mpc_mode_parity_confidence",
+      "family": "mode_parity_consistency",
+      "description": "Mode parity confidence should remain healthy under fallback defaults.",
+      "inputs": { "metric": "mode_parity_confidence" },
+      "expected_outcomes": { "target_behavior": "structural parity confidence >= threshold" },
+      "expected_thresholds": { "min": 0.85 },
+      "severity": "high"
+    }
+  ]
+}
