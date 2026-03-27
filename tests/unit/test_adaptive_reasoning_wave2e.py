@@ -93,8 +93,10 @@ def test_evidence_gap_detection_and_targeted_retrieval_outputs() -> None:
     assert state.challenger_retrieval_results
     assert all(row["stage"] == "followup" for row in state.followup_retrieval_results)
     assert all(row["stage"] == "challenger" for row in state.challenger_retrieval_results)
+    assert all("round_index" in row for row in state.followup_retrieval_results)
     assert any(item.get("adaptive_provenance", {}).get("stage") == "followup" for item in state.evidence_package["evidence"])
     assert any(item.get("adaptive_provenance", {}).get("stage") == "challenger" for item in state.evidence_package["evidence"])
+    assert any("novelty_assessment" in item for item in state.evidence_package["evidence"])
 
 
 def test_readjudication_deltas_emit_before_after_claim_changes() -> None:
@@ -108,6 +110,23 @@ def test_readjudication_deltas_emit_before_after_claim_changes() -> None:
     assert "claim_deltas" in first
     assert isinstance(state.adaptive_reasoning_summary, dict)
     assert "claims_changed_after_followup" in state.adaptive_reasoning_summary
+    assert "round_summaries" in state.adaptive_reasoning_summary
+    assert state.adaptive_reasoning_summary["rounds_run"] >= 1
+
+
+def test_multi_round_controller_persists_stop_rules_and_convergence() -> None:
+    state = _force_gap(_run_pre_adaptive())
+    state = adaptive_reasoner.run(state, _RetrievalClient(), tracer=_Tracer())
+    summary = state.adaptive_reasoning_summary
+    assert summary["mode"] == "fallback"
+    assert summary["max_rounds"] == 3
+    assert summary["rounds_run"] <= summary["max_rounds"]
+    assert isinstance(summary.get("stop_rules_fired"), list)
+    assert summary["stop_rules_fired"]
+    assert isinstance(summary.get("round_summaries"), list)
+    assert summary["round_summaries"]
+    assert all("novelty_breakdown" in row for row in summary["round_summaries"])
+    assert any(rule in summary["stop_rules_fired"] for rule in ("round_limit_reached", "no_meaningful_new_evidence_added"))
 
 
 def test_adaptive_artifact_contract_and_compare_highlights() -> None:

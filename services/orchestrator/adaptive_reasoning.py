@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from services.orchestrator.adjudication import adjudicate_claim_ledger, summarize_hypothesis_adjudication
@@ -11,6 +12,8 @@ GAP_PRIORITIES = {
     "low_coverage": 70,
     "mixed_claim_needs_disambiguation": 60,
 }
+CONFIDENCE_EPSILON = 0.01
+COVERAGE_EPSILON = 0.01
 
 
 def detect_evidence_gaps(hypotheses: list[dict[str, Any]], *, max_gaps: int = 8) -> list[dict[str, Any]]:
@@ -213,6 +216,177 @@ def build_adaptive_summary(
     }
 
 
+def snapshot_reasoning_state(hypotheses: list[dict[str, Any]]) -> dict[str, Any]:
+    verdict_counts = {verdict: 0 for verdict in ("supported", "mixed", "unresolved", "unsupported")}
+    contradiction_profile = {"none": 0, "minor": 0, "moderate": 0, "major": 0}
+    coverage_values: list[float] = []
+    confidence_values: list[float] = []
+    ranking_rows: list[tuple[str, float, float]] = []
+
+    for hypothesis in hypotheses:
+        hypothesis_id = str(hypothesis.get("hypothesis_id", ""))
+        confidence = float(hypothesis.get("final_confidence", hypothesis.get("confidence", 0.0)))
+        support = float(hypothesis.get("final_support_score", hypothesis.get("support_score", 0.0)))
+        confidence_values.append(confidence)
+        ranking_rows.append((hypothesis_id, confidence, support))
+        for claim in hypothesis.get("claim_ledger", []):
+            verdict = str(claim.get("verdict", "unresolved"))
+            if verdict in verdict_counts:
+                verdict_counts[verdict] += 1
+            contradiction = str(claim.get("contradiction_severity", "none"))
+            contradiction_profile[contradiction] = contradiction_profile.get(contradiction, 0) + 1
+            coverage_values.append(float(claim.get("coverage_score", 0.0)))
+
+    ranking_signature = [row[0] for row in sorted(ranking_rows, key=lambda row: (-row[1], -row[2], row[0]))]
+    avg_confidence = sum(confidence_values) / len(confidence_values) if confidence_values else 0.0
+    avg_coverage = sum(coverage_values) / len(coverage_values) if coverage_values else 0.0
+    return {
+        "verdict_counts": verdict_counts,
+        "contradiction_profile": contradiction_profile,
+        "ranking_signature": ranking_signature,
+        "avg_confidence": round(avg_confidence, 4),
+        "avg_coverage": round(avg_coverage, 4),
+    }
+
+
+def assess_evidence_novelty(
+    *,
+    packet: dict[str, Any],
+    existing_evidence: list[dict[str, Any]],
+    min_novel_score: float = 0.2,
+) -> dict[str, Any]:
+    evidence_id = str(packet.get("evidence_id", ""))
+    if not evidence_id:
+        return {"label": "low_impact_evidence", "is_novel": False, "matched_evidence_id": None, "lexical_similarity": 0.0}
+
+    for item in existing_evidence:
+        if evidence_id == str(item.get("evidence_id", "")):
+            return {
+                "label": "duplicate_evidence",
+                "is_novel": False,
+                "matched_evidence_id": evidence_id,
+                "lexical_similarity": 1.0,
+            }
+
+    candidate_text = " ".join(
+        str(packet.get(field, "")).strip()
+        for field in ("title", "snippet", "chunk_summary")
+        if str(packet.get(field, "")).strip()
+    )
+    best_similarity = 0.0
+    best_match_id: str | None = None
+    candidate_tokens = _tokenize(candidate_text)
+    for item in existing_evidence:
+        existing_text = " ".join(
+            str(item.get(field, "")).strip()
+            for field in ("title", "snippet", "chunk_summary")
+            if str(item.get(field, "")).strip()
+        )
+        similarity = _jaccard(candidate_tokens, _tokenize(existing_text))
+        if similarity > best_similarity:
+            best_similarity = similarity
+            best_match_id = str(item.get("evidence_id", ""))
+
+    score = float(packet.get("ranking", {}).get("score", 0.0))
+    if best_similarity >= 0.8:
+        return {
+            "label": "lexical_near_duplicate_noise",
+            "is_novel": False,
+            "matched_evidence_id": best_match_id,
+            "lexical_similarity": round(best_similarity, 4),
+        }
+    if score < min_novel_score:
+        return {
+            "label": "low_impact_evidence",
+            "is_novel": False,
+            "matched_evidence_id": best_match_id,
+            "lexical_similarity": round(best_similarity, 4),
+        }
+    return {
+        "label": "truly_new_evidence",
+        "is_novel": True,
+        "matched_evidence_id": best_match_id,
+        "lexical_similarity": round(best_similarity, 4),
+    }
+
+
+def evaluate_stop_criteria(
+    *,
+    round_index: int,
+    max_rounds: int,
+    retrieval_budget_remaining: int,
+    round_delta: dict[str, Any],
+) -> dict[str, Any]:
+    fired: list[str] = []
+    if round_delta.get("new_evidence_count", 0) == 0:
+        fired.append("no_meaningful_new_evidence_added")
+    if round_delta.get("verdict_flips", 0) == 0:
+        fired.append("no_meaningful_claim_verdict_changes")
+    if abs(float(round_delta.get("avg_confidence_delta", 0.0))) < CONFIDENCE_EPSILON:
+        fired.append("no_meaningful_confidence_change")
+    if float(round_delta.get("avg_coverage_delta", 0.0)) < COVERAGE_EPSILON:
+        fired.append("no_meaningful_coverage_improvement")
+    if round_delta.get("ranking_stable", False):
+        fired.append("hypothesis_ranking_stabilized")
+    if round_delta.get("contradiction_profile_stable", False):
+        fired.append("contradiction_profile_stabilized")
+    if retrieval_budget_remaining <= 0:
+        fired.append("retrieval_budget_exhausted")
+    if round_index >= max_rounds:
+        fired.append("round_limit_reached")
+
+    convergence_rules = {
+        "no_meaningful_new_evidence_added",
+        "no_meaningful_claim_verdict_changes",
+        "no_meaningful_confidence_change",
+        "no_meaningful_coverage_improvement",
+        "hypothesis_ranking_stabilized",
+        "contradiction_profile_stabilized",
+    }
+    fired_convergence = [rule for rule in fired if rule in convergence_rules]
+    should_stop = "retrieval_budget_exhausted" in fired or "round_limit_reached" in fired
+    if not should_stop and round_index >= 2 and len(fired_convergence) >= 4:
+        should_stop = True
+
+    return {"should_stop": should_stop, "stop_rules_fired": fired}
+
+
+def build_round_delta(
+    *,
+    before_snapshot: dict[str, Any],
+    after_snapshot: dict[str, Any],
+    readjudication_deltas: list[dict[str, Any]],
+    new_evidence_count: int,
+    novel_evidence_count: int,
+    novelty_breakdown: dict[str, int],
+    gaps_detected: int,
+    followup_queries_run: int,
+    challenger_queries_run: int,
+) -> dict[str, Any]:
+    verdict_flips = 0
+    for row in readjudication_deltas:
+        for claim_delta in row.get("claim_deltas", []):
+            if claim_delta.get("before", {}).get("verdict") != claim_delta.get("after", {}).get("verdict"):
+                verdict_flips += 1
+    return {
+        "gaps_detected": gaps_detected,
+        "followup_queries_run": followup_queries_run,
+        "challenger_queries_run": challenger_queries_run,
+        "new_evidence_count": int(new_evidence_count),
+        "novel_evidence_count": int(novel_evidence_count),
+        "novelty_breakdown": novelty_breakdown,
+        "verdict_flips": verdict_flips,
+        "avg_confidence_delta": round(
+            float(after_snapshot.get("avg_confidence", 0.0)) - float(before_snapshot.get("avg_confidence", 0.0)), 4
+        ),
+        "avg_coverage_delta": round(
+            float(after_snapshot.get("avg_coverage", 0.0)) - float(before_snapshot.get("avg_coverage", 0.0)), 4
+        ),
+        "ranking_stable": before_snapshot.get("ranking_signature") == after_snapshot.get("ranking_signature"),
+        "contradiction_profile_stable": before_snapshot.get("contradiction_profile") == after_snapshot.get("contradiction_profile"),
+    }
+
+
 def _claim_delta(*, before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
     before_verdict = str(before.get("verdict", "unresolved"))
     after_verdict = str(after.get("verdict", "unresolved"))
@@ -284,3 +458,15 @@ def _dedupe_gaps(gaps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for row in gaps:
         deduped[row["gap_id"]] = row
     return list(deduped.values())
+
+
+def _tokenize(text: str) -> set[str]:
+    return {token for token in re.findall(r"[a-z0-9]+", text.lower()) if len(token) > 2}
+
+
+def _jaccard(left: set[str], right: set[str]) -> float:
+    if not left and not right:
+        return 1.0
+    if not left or not right:
+        return 0.0
+    return len(left & right) / len(left | right)
