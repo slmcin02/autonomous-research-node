@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from services.orchestrator.adjudication import adjudicate_claim_ledger, summarize_hypothesis_adjudication
 from services.orchestrator.state import RunState
 
 
@@ -24,6 +25,7 @@ def run(state: RunState) -> RunState:
 
     revision_rows: list[dict[str, Any]] = []
     quality_rows: list[dict[str, Any]] = []
+    evidence_items = list(state.evidence_package.get("evidence", []))
 
     for hypothesis in state.hypotheses:
         hypothesis_id = hypothesis["hypothesis_id"]
@@ -41,13 +43,8 @@ def run(state: RunState) -> RunState:
         unresolved_after = max(0, unresolved_before - addressed_limit)
 
         addressed_recommendations = recommendations[:addressed_limit]
-        revision_notes = [
-            f"Addressed recommendation: {note}"
-            for note in addressed_recommendations
-        ]
-        revision_notes.extend(
-            f"Remaining gap: {gap}" for gap in missing_evidence[addressed_limit:]
-        )
+        revision_notes = [f"Addressed recommendation: {note}" for note in addressed_recommendations]
+        revision_notes.extend(f"Remaining gap: {gap}" for gap in missing_evidence[addressed_limit:])
 
         base_support = float(hypothesis.get("support_score", 0.0))
         base_confidence = float(hypothesis.get("confidence", 0.0))
@@ -62,19 +59,37 @@ def run(state: RunState) -> RunState:
         revision_remaining_gaps = missing_evidence[addressed_limit:] + contradictions
         revision_applied = bool(revision_notes) or unresolved_before > 0
 
-        if final_support_score >= 0.65 and not final_contradiction_flag:
+        revised_claims = [f"Revision for {hypothesis_id}: {claim}" for claim in synthesis_v1.get("claims", [])]
+        if not revised_claims:
+            revised_claims = [f"Revision for {hypothesis_id}: evidence remains partial but directionally informative."]
+
+        claim_ledger = adjudicate_claim_ledger(
+            hypothesis_id=hypothesis_id,
+            claims=revised_claims,
+            evidence_items=evidence_items,
+            hypothesis_evidence_ids=evidence_ids,
+        )
+        adjudication = summarize_hypothesis_adjudication(claim_ledger)
+
+        final_support_score = round(_clamp(final_support_score + 0.04 * adjudication["evidence_balance"]), 4)
+        final_confidence = round(
+            _clamp(
+                final_confidence
+                + 0.03 * adjudication["coverage_score"]
+                - 0.03 * adjudication["source_weighted_contradiction"]
+            ),
+            4,
+        )
+        final_contradiction_flag = adjudication["contradiction_severity"] in {"moderate", "major"} or final_contradiction_flag
+
+        if adjudication["verdict"] == "supported" and final_support_score >= 0.6 and not final_contradiction_flag:
             final_status = "supported"
+        elif adjudication["verdict"] == "unsupported":
+            final_status = "unsupported"
         elif final_support_score >= 0.4:
             final_status = "mixed"
         else:
             final_status = "unsupported"
-
-        revised_claims = [
-            f"Revision for {hypothesis_id}: {claim}"
-            for claim in synthesis_v1.get("claims", [])
-        ]
-        if not revised_claims:
-            revised_claims = [f"Revision for {hypothesis_id}: evidence remains partial but directionally informative."]
 
         synthesis_v2 = {
             "hypothesis_id": hypothesis_id,
@@ -83,6 +98,8 @@ def run(state: RunState) -> RunState:
             "addressed_critique": addressed_recommendations,
             "remaining_gaps": revision_remaining_gaps,
             "confidence": final_confidence,
+            "claim_ledger": claim_ledger,
+            "adjudication": adjudication,
         }
 
         quality_signals = {
@@ -93,6 +110,9 @@ def run(state: RunState) -> RunState:
             "contradiction_flag_v2": final_contradiction_flag,
             "confidence_delta": round(final_confidence - base_confidence, 4),
             "coverage_gap_improved": hypothesis.get("coverage_gap") != "low" and unresolved_after < unresolved_before,
+            "adjudication_verdict": adjudication["verdict"],
+            "adjudication_evidence_balance": adjudication["evidence_balance"],
+            "adjudication_contradiction_severity": adjudication["contradiction_severity"],
         }
 
         hypothesis.update(
@@ -107,6 +127,8 @@ def run(state: RunState) -> RunState:
                 "final_contradiction_flag": final_contradiction_flag,
                 "status": final_status,
                 "revision_quality_signals": quality_signals,
+                "claim_ledger": claim_ledger,
+                "hypothesis_adjudication": adjudication,
             }
         )
 
@@ -119,6 +141,8 @@ def run(state: RunState) -> RunState:
                 "final_support_score": final_support_score,
                 "final_confidence": final_confidence,
                 "final_contradiction_flag": final_contradiction_flag,
+                "claim_ledger": claim_ledger,
+                "adjudication": adjudication,
             }
         )
         quality_rows.append({"hypothesis_id": hypothesis_id, **quality_signals})
@@ -135,6 +159,7 @@ def run(state: RunState) -> RunState:
             "final_support_score": row["final_support_score"],
             "final_confidence": row["final_confidence"],
             "final_contradiction_flag": row["final_contradiction_flag"],
+            "adjudication": row["adjudication"],
         }
         for row in revision_rows
     ]

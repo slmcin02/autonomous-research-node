@@ -6,7 +6,8 @@
 	research-fallback inspect-research research-e2e \
 	research-hypothesis-fallback inspect-ranked-hypotheses validate-hypothesis-artifacts \
 	research-revision-fallback inspect-revision-outputs validate-revision-artifacts \
-	validate-run-artifacts compare-runs \
+	validate-run-artifacts validate-epistemic-artifacts compare-runs compare-epistemic-runs \
+	inspect-claim-ledger \
 	eval-fast eval-full eval-regression eval-summary
 
 install:
@@ -135,3 +136,12 @@ compare-runs:
 
 research-e2e:
 	pytest -q tests/e2e/test_research_cycle_fallback.py
+
+inspect-claim-ledger:
+	python scripts/inspect_claim_ledger.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-epistemic-artifacts:
+	python scripts/validate_epistemic_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-epistemic-runs:
+	python scripts/compare_epistemic_runs.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

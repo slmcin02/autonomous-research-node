@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from services.orchestrator.adjudication import build_epistemic_scorecard
 from services.orchestrator.artifacts import write_run_artifact
 from services.orchestrator.research_artifacts import artifact_versions, validate_or_raise
 from services.orchestrator.state import ClaimRecord, RunState
@@ -25,6 +26,13 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         ).model_dump()
         for c in state.candidate_claims
     ]
+
+    selected_hypothesis = next((h for h in state.hypotheses if h.get("hypothesis_id") == state.selected_hypothesis_id), None)
+    selected_claim_ledger = list(selected_hypothesis.get("claim_ledger", [])) if selected_hypothesis else []
+    epistemic_scorecard = build_epistemic_scorecard(
+        selected_hypothesis_id=state.selected_hypothesis_id,
+        selected_claim_ledger=selected_claim_ledger,
+    )
 
     state.archive_id = archive_id
     expected_artifact_paths = {
@@ -56,6 +64,8 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "formal_notes": state.formal_notes,
         "execution_notes": state.execution_notes,
         "selected_hypothesis_id": state.selected_hypothesis_id,
+        "selected_claim_ledger": selected_claim_ledger,
+        "epistemic_scorecard": epistemic_scorecard,
         "hypothesis_ranking": state.hypothesis_ranking,
         "rejected_hypotheses": [r for r in state.hypothesis_ranking if not r.get("selected")],
         "revision_quality_signals": [h.get("revision_quality_signals", {}) for h in state.hypotheses],
@@ -74,6 +84,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "evidence_count": len(state.evidence_package.get("evidence", [])),
         "hypothesis_count": len(state.hypotheses),
         "selected_hypothesis_id": state.selected_hypothesis_id,
+        "epistemic_scorecard": epistemic_scorecard,
     }
     validate_or_raise(
         {
@@ -87,7 +98,9 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     )
 
     state.artifact_paths["hypotheses"] = write_run_artifact(artifacts_dir, state.run_id, "hypotheses", hypotheses_artifact)
-    state.artifact_paths["evidence_package"] = write_run_artifact(artifacts_dir, state.run_id, "evidence_package", state.evidence_package)
+    state.artifact_paths["evidence_package"] = write_run_artifact(
+        artifacts_dir, state.run_id, "evidence_package", state.evidence_package
+    )
     state.artifact_paths["synthesis"] = write_run_artifact(artifacts_dir, state.run_id, "synthesis", state.synthesis_output)
     state.artifact_paths["critique"] = write_run_artifact(artifacts_dir, state.run_id, "critique", state.critique_output)
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
@@ -100,6 +113,8 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "run_id": state.run_id,
         "selected_hypothesis_id": state.selected_hypothesis_id,
         "hypothesis_ranking": state.hypothesis_ranking,
+        "selected_claim_ledger": selected_claim_ledger,
+        "epistemic_scorecard": epistemic_scorecard,
         "claims": claims,
         "node_progress": state.node_progress,
         "artifacts": state.artifact_paths,
@@ -109,7 +124,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     if tracer is not None:
         tracer.trace(
             "storage:archive_write",
-            {"run_id": state.run_id, "archive_id": archive_id, "path": str(file), "artifact_paths": state.artifact_paths},
+            {
+                "run_id": state.run_id,
+                "archive_id": archive_id,
+                "path": str(file),
+                "artifact_paths": state.artifact_paths,
+            },
         )
 
     return state

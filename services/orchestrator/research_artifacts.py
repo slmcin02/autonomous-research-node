@@ -8,8 +8,9 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = "2026-03-research-quality-v2-revision"
+SCHEMA_VERSION = "2026-03-research-quality-v3-epistemic"
 EXPECTED_ARTIFACTS = ("hypotheses", "evidence_package", "synthesis", "critique", "final_result", "run_summary")
+VERDICTS = {"supported", "mixed", "unresolved", "unsupported"}
 
 
 @dataclass
@@ -85,6 +86,35 @@ def validate_evidence_package(payload: dict[str, Any]) -> list[str]:
     return errors
 
 
+def _validate_claim_ledger_entry(entry: dict[str, Any], idx: int, *, prefix: str = "claim_ledger") -> list[str]:
+    errors: list[str] = []
+    required = {
+        "claim_id",
+        "hypothesis_id",
+        "claim_text",
+        "support_evidence_ids",
+        "contradicting_evidence_ids",
+        "neutral_evidence_ids",
+        "source_weighted_support",
+        "source_weighted_contradiction",
+        "evidence_balance",
+        "coverage_score",
+        "contradiction_severity",
+        "verdict",
+        "confidence_explanation",
+    }
+    missing = sorted(field for field in required if field not in entry)
+    if missing:
+        errors.append(f"{prefix}[{idx}] missing fields: {', '.join(missing)}")
+        return errors
+    if entry.get("verdict") not in VERDICTS:
+        errors.append(f"{prefix}[{idx}] verdict must be one of {sorted(VERDICTS)}")
+    for field in ("support_evidence_ids", "contradicting_evidence_ids", "neutral_evidence_ids"):
+        if not isinstance(entry.get(field), list):
+            errors.append(f"{prefix}[{idx}].{field} must be a list")
+    return errors
+
+
 def validate_hypotheses(payload: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if not payload.get("run_id"):
@@ -116,11 +146,25 @@ def validate_hypotheses(payload: dict[str, Any]) -> list[str]:
         "final_confidence",
         "final_contradiction_flag",
         "revision_quality_signals",
+        "claim_ledger",
+        "hypothesis_adjudication",
     }
     for idx, item in enumerate(hypotheses):
         missing = sorted(field for field in required_fields if field not in item)
         if missing:
             errors.append(f"hypotheses[{idx}] missing fields: {', '.join(missing)}")
+            continue
+        claim_ledger = item.get("claim_ledger")
+        if not isinstance(claim_ledger, list) or not claim_ledger:
+            errors.append(f"hypotheses[{idx}].claim_ledger must be a non-empty list")
+        else:
+            for cidx, claim in enumerate(claim_ledger):
+                errors.extend(_validate_claim_ledger_entry(claim, cidx, prefix=f"hypotheses[{idx}].claim_ledger"))
+        adjudication = item.get("hypothesis_adjudication")
+        if not isinstance(adjudication, dict):
+            errors.append(f"hypotheses[{idx}].hypothesis_adjudication must be a dict")
+        elif adjudication.get("verdict") not in VERDICTS:
+            errors.append(f"hypotheses[{idx}].hypothesis_adjudication.verdict must be one of {sorted(VERDICTS)}")
     return errors
 
 
@@ -147,6 +191,10 @@ def validate_synthesis(payload: dict[str, Any]) -> list[str]:
         errors.append("revision_stage must be a dict")
     elif not isinstance(revision_stage.get("per_hypothesis_revision"), list):
         errors.append("revision_stage.per_hypothesis_revision must be a list")
+    else:
+        for idx, row in enumerate(revision_stage.get("per_hypothesis_revision", [])):
+            if not isinstance(row.get("claim_ledger"), list):
+                errors.append(f"revision_stage.per_hypothesis_revision[{idx}].claim_ledger must be a list")
     if not isinstance(payload.get("revision_quality_signals"), list):
         errors.append("revision_quality_signals must be a list")
     return errors
@@ -171,6 +219,32 @@ def validate_critique(payload: dict[str, Any]) -> list[str]:
     return errors
 
 
+def _validate_epistemic_scorecard(scorecard: dict[str, Any], *, prefix: str = "epistemic_scorecard") -> list[str]:
+    errors: list[str] = []
+    required = {
+        "selected_hypothesis_id",
+        "selected_claim_verdicts",
+        "total_supported_claims",
+        "total_mixed_claims",
+        "total_unresolved_claims",
+        "total_unsupported_claims",
+        "strongest_supporting_evidence_ids",
+        "strongest_contradicting_evidence_ids",
+        "final_confidence_rationale",
+    }
+    missing = sorted(field for field in required if field not in scorecard)
+    if missing:
+        errors.append(f"{prefix} missing fields: {', '.join(missing)}")
+        return errors
+    if not isinstance(scorecard.get("selected_claim_verdicts"), list):
+        errors.append(f"{prefix}.selected_claim_verdicts must be a list")
+    else:
+        for idx, row in enumerate(scorecard["selected_claim_verdicts"]):
+            if row.get("verdict") not in VERDICTS:
+                errors.append(f"{prefix}.selected_claim_verdicts[{idx}].verdict must be one of {sorted(VERDICTS)}")
+    return errors
+
+
 def validate_final_result(payload: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if not payload.get("run_id"):
@@ -187,6 +261,16 @@ def validate_final_result(payload: dict[str, Any]) -> list[str]:
         errors.append("hypothesis_ranking must be a list")
     if not isinstance(payload.get("revision_quality_signals"), list):
         errors.append("revision_quality_signals must be a list")
+    if not isinstance(payload.get("selected_claim_ledger"), list):
+        errors.append("selected_claim_ledger must be a list")
+    else:
+        for idx, claim in enumerate(payload.get("selected_claim_ledger", [])):
+            errors.extend(_validate_claim_ledger_entry(claim, idx, prefix="selected_claim_ledger"))
+    scorecard = payload.get("epistemic_scorecard")
+    if not isinstance(scorecard, dict):
+        errors.append("epistemic_scorecard must be a dict")
+    else:
+        errors.extend(_validate_epistemic_scorecard(scorecard))
     return errors
 
 
@@ -202,6 +286,10 @@ def validate_run_summary(payload: dict[str, Any]) -> list[str]:
         errors.append("missing run_metadata")
     if not payload.get("generated_at_utc"):
         errors.append("missing generated_at_utc")
+    if not isinstance(payload.get("epistemic_scorecard"), dict):
+        errors.append("epistemic_scorecard must be a dict")
+    else:
+        errors.extend(_validate_epistemic_scorecard(payload["epistemic_scorecard"], prefix="run_summary.epistemic_scorecard"))
     return errors
 
 
@@ -237,12 +325,13 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
     schema_versions = {
         payload.get("artifact_schema_version")
         for name, payload in available.items()
-        if name in {"evidence_package", "synthesis", "critique"}
+        if name in {"hypotheses", "evidence_package", "synthesis", "critique"}
     }
     summary_versions = available["final_result"].get("artifact_schema_versions", {})
     expected_versions = set(summary_versions.values()) if isinstance(summary_versions, dict) else set()
     if schema_versions and expected_versions and schema_versions != expected_versions:
         errors.append(ValidationErrorDetail(artifact="bundle", message="artifact schema version mismatch"))
+
     evidence_ids = {
         entry.get("evidence_id") for entry in available["evidence_package"].get("evidence", []) if entry.get("evidence_id")
     }
@@ -255,10 +344,12 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                         message=f"findings[{idx}] references unknown evidence_id {evidence_id}",
                     )
                 )
+
     ranking_ids = {entry.get("hypothesis_id") for entry in available["hypotheses"].get("ranking", [])}
     hypothesis_ids = {entry.get("hypothesis_id") for entry in available["hypotheses"].get("hypotheses", [])}
     if ranking_ids and hypothesis_ids and ranking_ids != hypothesis_ids:
         errors.append(ValidationErrorDetail(artifact="bundle", message="hypothesis ranking ids do not match hypothesis ids"))
+
     revision_ids = {
         entry.get("hypothesis_id")
         for entry in available["synthesis"].get("revision_stage", {}).get("per_hypothesis_revision", [])
@@ -266,6 +357,49 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
     }
     if revision_ids and hypothesis_ids and revision_ids != hypothesis_ids:
         errors.append(ValidationErrorDetail(artifact="bundle", message="revision hypothesis ids do not match hypothesis ids"))
+
+    selected_hypothesis_id = available["final_result"].get("selected_hypothesis_id")
+    if selected_hypothesis_id and selected_hypothesis_id not in hypothesis_ids:
+        errors.append(ValidationErrorDetail(artifact="final_result", message="selected_hypothesis_id not found in hypotheses"))
+
+    for idx, claim in enumerate(available["final_result"].get("selected_claim_ledger", [])):
+        if claim.get("hypothesis_id") != selected_hypothesis_id:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="final_result",
+                    message=f"selected_claim_ledger[{idx}] hypothesis_id does not match selected_hypothesis_id",
+                )
+            )
+        for evidence_id in (
+            claim.get("support_evidence_ids", [])
+            + claim.get("contradicting_evidence_ids", [])
+            + claim.get("neutral_evidence_ids", [])
+        ):
+            if evidence_id not in evidence_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact="final_result",
+                        message=f"selected_claim_ledger[{idx}] references unknown evidence_id {evidence_id}",
+                    )
+                )
+
+    scorecard = available["final_result"].get("epistemic_scorecard", {})
+    for evidence_id in scorecard.get("strongest_supporting_evidence_ids", []):
+        if evidence_id not in evidence_ids:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="final_result",
+                    message=f"epistemic_scorecard strongest_supporting_evidence_ids contains unknown evidence_id {evidence_id}",
+                )
+            )
+    for evidence_id in scorecard.get("strongest_contradicting_evidence_ids", []):
+        if evidence_id not in evidence_ids:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="final_result",
+                    message=f"epistemic_scorecard strongest_contradicting_evidence_ids contains unknown evidence_id {evidence_id}",
+                )
+            )
     return errors
 
 
@@ -318,12 +452,24 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
     if artifact == "synthesis":
         left_claims = [item.get("claim") for item in left_payload.get("findings", [])]
         right_claims = [item.get("claim") for item in right_payload.get("findings", [])]
+        left_ledger = left_payload.get("revision_stage", {}).get("per_hypothesis_revision", [])
+        right_ledger = right_payload.get("revision_stage", {}).get("per_hypothesis_revision", [])
         return {
             "left_findings": len(left_claims),
             "right_findings": len(right_claims),
             "claim_changed": left_claims != right_claims,
-            "left_revision_rows": len(left_payload.get("revision_stage", {}).get("per_hypothesis_revision", [])),
-            "right_revision_rows": len(right_payload.get("revision_stage", {}).get("per_hypothesis_revision", [])),
+            "left_revision_rows": len(left_ledger),
+            "right_revision_rows": len(right_ledger),
+            "adjudication_changed": [
+                {
+                    "hypothesis_id": left_row.get("hypothesis_id"),
+                    "left_verdict": left_row.get("adjudication", {}).get("verdict"),
+                    "right_verdict": right_row.get("adjudication", {}).get("verdict"),
+                }
+                for left_row, right_row in zip(left_ledger, right_ledger)
+                if left_row.get("adjudication", {}).get("verdict")
+                != right_row.get("adjudication", {}).get("verdict")
+            ],
         }
     if artifact == "critique":
         return {
@@ -333,6 +479,8 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_uncertainty_flags": right_payload.get("uncertainty_flags", []),
         }
     if artifact == "final_result":
+        left_scorecard = left_payload.get("epistemic_scorecard", {})
+        right_scorecard = right_payload.get("epistemic_scorecard", {})
         return {
             "left_claims": len(left_payload.get("claims", [])),
             "right_claims": len(right_payload.get("claims", [])),
@@ -340,6 +488,20 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_run_fingerprint": right_payload.get("run_metadata", {}).get("run_fingerprint"),
             "left_selected_hypothesis_id": left_payload.get("selected_hypothesis_id"),
             "right_selected_hypothesis_id": right_payload.get("selected_hypothesis_id"),
+            "claim_verdict_changes": {
+                "left": left_scorecard.get("selected_claim_verdicts", []),
+                "right": right_scorecard.get("selected_claim_verdicts", []),
+            },
+            "support_contradiction_balance": {
+                "left_supporting": left_scorecard.get("strongest_supporting_evidence_ids", []),
+                "right_supporting": right_scorecard.get("strongest_supporting_evidence_ids", []),
+                "left_contradicting": left_scorecard.get("strongest_contradicting_evidence_ids", []),
+                "right_contradicting": right_scorecard.get("strongest_contradicting_evidence_ids", []),
+            },
+            "confidence_rationale": {
+                "left": left_scorecard.get("final_confidence_rationale"),
+                "right": right_scorecard.get("final_confidence_rationale"),
+            },
         }
     if artifact == "run_summary":
         return {
@@ -347,6 +509,8 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_node_progress": right_payload.get("node_progress", []),
             "left_generated_at_utc": left_payload.get("generated_at_utc"),
             "right_generated_at_utc": right_payload.get("generated_at_utc"),
+            "left_epistemic": left_payload.get("epistemic_scorecard", {}),
+            "right_epistemic": right_payload.get("epistemic_scorecard", {}),
         }
     if artifact == "hypotheses":
         return {
@@ -354,5 +518,11 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_hypothesis_count": len(right_payload.get("hypotheses", [])),
             "left_selected_hypothesis_id": left_payload.get("selected_hypothesis_id"),
             "right_selected_hypothesis_id": right_payload.get("selected_hypothesis_id"),
+            "left_verdicts": [
+                h.get("hypothesis_adjudication", {}).get("verdict") for h in left_payload.get("hypotheses", [])
+            ],
+            "right_verdicts": [
+                h.get("hypothesis_adjudication", {}).get("verdict") for h in right_payload.get("hypotheses", [])
+            ],
         }
     return {}
