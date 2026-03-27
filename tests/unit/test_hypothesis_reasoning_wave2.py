@@ -124,6 +124,7 @@ def test_revision_rescoring_fields_are_populated() -> None:
 def test_selector_uses_revised_scores_over_first_pass_scores() -> None:
     state = _run_revision_path()
     first, second = state.hypotheses[0], state.hypotheses[1]
+    second["confidence"] = 0.1
     first["support_score"] = 0.9
     first["final_support_score"] = 0.2
     second["support_score"] = 0.6
@@ -132,6 +133,7 @@ def test_selector_uses_revised_scores_over_first_pass_scores() -> None:
     first["final_confidence"] = 0.2
     state = selector.run(state)
     assert state.selected_hypothesis_id == second["hypothesis_id"]
+    assert state.candidate_claims[0].confidence == second["final_confidence"]
 
 
 def test_per_hypothesis_artifacts_validate() -> None:
