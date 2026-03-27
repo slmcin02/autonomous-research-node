@@ -43,6 +43,27 @@ Equivalent Make targets:
 ## CI behavior
 
 The `eval-regression` CI job runs `fast` + `regression` suites and uploads `artifacts/eval/`.
+
+## Epistemic challenge-set calibration lane (fallback-safe)
+
+Run:
+
+```bash
+python scripts/run_epistemic_challenge_suite.py --output-dir artifacts/eval/epistemic
+```
+
+This produces per-suite artifacts under `artifacts/eval/epistemic/<suite_id>/`:
+- `challenge_set_results.json` (fixture-by-fixture outcomes and expected-check status)
+- `calibration_summary.json` (verdict accuracy, confidence-range compliance, overconfidence and unsupported-high-confidence rates)
+- `stress_test_summary.json` (perturbation outcomes for contradiction/coverage/noise stress)
+- `epistemic_eval_bundle.json` (machine-readable combined artifact)
+
+Validation + comparison:
+
+```bash
+python scripts/validate_epistemic_eval_artifacts.py --bundle artifacts/eval/epistemic/<suite_id>/epistemic_eval_bundle.json
+python scripts/compare_epistemic_runs.py --left-bundle <left_bundle.json> --right-bundle <right_bundle.json>
+```
 This keeps default CI runtime low while preserving machine-readable comparison output.
 
 ## Notes on runtime modes

@@ -8,7 +8,8 @@
 	research-revision-fallback inspect-revision-outputs validate-revision-artifacts \
 	validate-run-artifacts validate-epistemic-artifacts compare-runs compare-epistemic-runs \
 	inspect-claim-ledger \
-	eval-fast eval-full eval-regression eval-summary
+	eval-fast eval-full eval-regression eval-summary \
+	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
 install:
 	python -m pip install -e .[dev]
@@ -141,7 +142,17 @@ inspect-claim-ledger:
 	python scripts/inspect_claim_ledger.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
 validate-epistemic-artifacts:
-	python scripts/validate_epistemic_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+	python scripts/validate_epistemic_eval_artifacts.py --bundle $${BUNDLE:?set BUNDLE=<path_to_epistemic_eval_bundle.json>}
 
 compare-epistemic-runs:
-	python scripts/compare_epistemic_runs.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+	python scripts/compare_epistemic_runs.py --left-bundle $${LEFT_BUNDLE:?set LEFT_BUNDLE=<bundle.json>} --right-bundle $${RIGHT_BUNDLE:?set RIGHT_BUNDLE=<bundle.json>}
+
+
+epistemic-challenge-suite:
+	python scripts/run_epistemic_challenge_suite.py --output-dir $${OUTPUT_DIR:-artifacts/eval/epistemic}
+
+validate-epistemic-eval-artifacts:
+	python scripts/validate_epistemic_eval_artifacts.py --bundle $${BUNDLE:?set BUNDLE=<path_to_epistemic_eval_bundle.json>}
+
+compare-epistemic-eval-runs:
+	python scripts/compare_epistemic_runs.py --left-bundle $${LEFT_BUNDLE:?set LEFT_BUNDLE=<bundle.json>} --right-bundle $${RIGHT_BUNDLE:?set RIGHT_BUNDLE=<bundle.json>}

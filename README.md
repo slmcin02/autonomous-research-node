@@ -131,8 +131,8 @@ Validate run artifact schemas:
 
 ```bash
 RUN_ID=<run_id> make validate-run-artifacts
-# epistemic-specific alias
-RUN_ID=<run_id> make validate-epistemic-artifacts
+# epistemic challenge/evaluation bundle validation
+BUNDLE=<path_to_epistemic_eval_bundle.json> make validate-epistemic-artifacts
 # or
 python scripts/validate_run_artifacts.py --run-id <run_id> --artifacts-dir artifacts
 ```
@@ -168,8 +168,8 @@ Compare two runs locally:
 LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-runs
 # or
 python scripts/compare_research_runs.py --left-run-id <run_id_a> --right-run-id <run_id_b> --artifacts-dir artifacts
-# epistemic-focused alias
-LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-epistemic-runs
+# epistemic-focused comparison (challenge/calibration/stress bundle deltas)
+LEFT_BUNDLE=<bundle_a.json> RIGHT_BUNDLE=<bundle_b.json> make compare-epistemic-runs
 ```
 
 Run CI-safe e2e coverage for full fallback research execution:
@@ -271,12 +271,29 @@ make eval-regression
 
 # Summary from latest artifact
 make eval-summary
+
+# Epistemic challenge-set + calibration + stress suite (fallback-safe)
+make epistemic-challenge-suite
+
+# Validate generated epistemic evaluation bundle
+BUNDLE=artifacts/eval/epistemic/<suite_id>/epistemic_eval_bundle.json make validate-epistemic-artifacts
+
+# Compare two epistemic evaluation bundles
+LEFT_BUNDLE=artifacts/eval/epistemic/<suite_a>/epistemic_eval_bundle.json \
+RIGHT_BUNDLE=artifacts/eval/epistemic/<suite_b>/epistemic_eval_bundle.json \
+make compare-epistemic-runs
 ```
 
 Artifacts are emitted to `artifacts/eval/`:
 - `fast-eval-summary.json`
 - `full-eval-summary.json`
 - `regression-eval-summary.json`
+
+Epistemic challenge-suite artifacts are emitted to `artifacts/eval/epistemic/<suite_id>/`:
+- `challenge_set_results.json`
+- `calibration_summary.json`
+- `stress_test_summary.json`
+- `epistemic_eval_bundle.json`
 
 Regression checks are designed to make it obvious when:
 - retrieval relevance drops below golden thresholds
