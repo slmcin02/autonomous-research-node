@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from services.config import get_settings
 from services.orchestrator.adjudication import build_epistemic_scorecard
 from services.orchestrator.artifacts import write_run_artifact
 from services.orchestrator.cross_run_memory import (
@@ -8,8 +9,20 @@ from services.orchestrator.cross_run_memory import (
     build_cross_run_memory_snapshot,
     map_carryover_unresolved_items,
 )
+from services.orchestrator.mode_parity import (
+    build_mode_capability_manifest,
+    build_real_mode_readiness_report,
+    build_structural_parity_report,
+    evaluate_adapter_contracts,
+    mode_quality_delta,
+)
 from services.orchestrator.research_agenda import build_research_program_artifacts
-from services.orchestrator.research_artifacts import artifact_versions, validate_or_raise
+from services.orchestrator.research_artifacts import (
+    artifact_versions,
+    load_run_artifacts,
+    validate_or_raise,
+    write_mode_quality_delta_report,
+)
 from services.orchestrator.state import ClaimRecord, RunState
 from services.storage.provenance import now_iso, stable_id
 
@@ -60,6 +73,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "program_summary": f"{artifacts_dir}/runs/{state.run_id}/program_summary.json",
         "persistent_carryover_items": f"{artifacts_dir}/runs/{state.run_id}/persistent_carryover_items.json",
         "top_priority_action_queue": f"{artifacts_dir}/runs/{state.run_id}/top_priority_action_queue.json",
+        "mode_capability_manifest": f"{artifacts_dir}/runs/{state.run_id}/mode_capability_manifest.json",
+        "adapter_contract_results": f"{artifacts_dir}/runs/{state.run_id}/adapter_contract_results.json",
+        "structural_parity_report": f"{artifacts_dir}/runs/{state.run_id}/structural_parity_report.json",
+        "mode_quality_delta_report": f"{artifacts_dir}/runs/{state.run_id}/mode_quality_delta_report.json",
+        "real_mode_readiness_report": f"{artifacts_dir}/runs/{state.run_id}/real_mode_readiness_report.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
     }
@@ -111,6 +129,40 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     state.persistent_carryover_items = list(agenda_artifacts["persistent_carryover_items"].get("items", []))
     state.top_priority_action_queue = list(agenda_artifacts["top_priority_action_queue"].get("queue", []))
 
+    runtime_plane_details = {
+        "retrieval": state.run_metadata.get("mode_summary", {}).get("retrieval", {}),
+        "graph": state.run_metadata.get("mode_summary", {}).get("graph", {}),
+        "memory": state.run_metadata.get("mode_summary", {}).get("memory", {}),
+        "causal": {
+            "mode": (
+                "real"
+                if "mode': 'real'" in str(state.causal_notes or "") or '"mode": "real"' in str(state.causal_notes or "")
+                else "fallback"
+            ),
+            "backend": "dowhy+econml_or_fallback",
+            "status": "derived_from_causal_refuter_output",
+        },
+        "observability": state.run_metadata.get("mode_summary", {}).get("observability", {}),
+    }
+    mode_capability_manifest = build_mode_capability_manifest(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        plane_details=runtime_plane_details,
+        adaptive_reasoning_summary=state.adaptive_reasoning_summary,
+        research_agenda=state.research_agenda,
+    )
+    settings = get_settings()
+    adapter_contract_results = evaluate_adapter_contracts(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        retrieval_store=None,
+        graph_client=None,
+        mem0_client=None,
+        tracer=tracer,
+        probe_query=state.user_query,
+        evidence_rows=list(state.evidence_package.get("evidence", [])),
+        memory_payload={"notes": [], "memory_mode": runtime_plane_details.get("memory", {}).get("mode", "unknown")},
+    )
     final_result = {
         "run_id": state.run_id,
         "archive_id": archive_id,
@@ -143,8 +195,60 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "program_summary": state.program_summary,
         "persistent_carryover_items": state.persistent_carryover_items,
         "top_priority_action_queue": state.top_priority_action_queue,
+        "mode_capability_manifest": mode_capability_manifest,
+        "adapter_contract_results": adapter_contract_results,
         "node_progress": [*state.node_progress, "archivist"],
     }
+    real_mode_readiness_report = build_real_mode_readiness_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        settings=settings,
+        plane_details=runtime_plane_details,
+    )
+    pre_parity_artifacts = {
+        "final_result": final_result,
+        "run_summary": {
+            "run_id": state.run_id,
+            "artifact_paths": expected_artifact_paths,
+            "node_progress": [*state.node_progress, "archivist"],
+            "generated_at_utc": now_iso(),
+        },
+        "mode_capability_manifest": mode_capability_manifest,
+        "adapter_contract_results": adapter_contract_results,
+        "real_mode_readiness_report": real_mode_readiness_report,
+    }
+    structural_parity_report = build_structural_parity_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        artifacts=pre_parity_artifacts,
+    )
+    previous_quality_deltas = []
+    try:
+        for source_run_id in (state.reused_prior_run_items or {}).get("source_run_ids", []):
+            prior = load_run_artifacts(artifacts_dir, source_run_id)
+            if prior and prior.get("mode_capability_manifest"):
+                previous_quality_deltas.append(
+                    {
+                        "source_run_id": source_run_id,
+                        "delta": mode_quality_delta(prior, {
+                            **pre_parity_artifacts,
+                            "evidence_package": state.evidence_package,
+                            "agenda_items": agenda_artifacts["agenda_items"],
+                            "carryover_unresolved_items": {
+                                "run_id": state.run_id,
+                                "items": carryover_items,
+                            },
+                        }),
+                    }
+                )
+    except Exception:
+        previous_quality_deltas = []
+    mode_quality_delta_report = write_mode_quality_delta_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        mode_label=mode_capability_manifest.get("mode_label", "unknown"),
+        deltas=previous_quality_deltas,
+    )
 
     summary = {
         "run_id": state.run_id,
@@ -164,6 +268,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "research_agenda": state.research_agenda,
         "program_summary": state.program_summary,
         "top_priority_action_queue": state.top_priority_action_queue,
+        "mode_capability_manifest": mode_capability_manifest,
+        "adapter_contract_results": adapter_contract_results,
+        "structural_parity_report": structural_parity_report,
+        "mode_quality_delta_report": mode_quality_delta_report,
+        "real_mode_readiness_report": real_mode_readiness_report,
     }
     validate_or_raise(
         {
@@ -213,6 +322,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "program_summary": state.program_summary,
             "persistent_carryover_items": agenda_artifacts["persistent_carryover_items"],
             "top_priority_action_queue": agenda_artifacts["top_priority_action_queue"],
+            "mode_capability_manifest": mode_capability_manifest,
+            "adapter_contract_results": adapter_contract_results,
+            "structural_parity_report": structural_parity_report,
+            "mode_quality_delta_report": mode_quality_delta_report,
+            "real_mode_readiness_report": real_mode_readiness_report,
             "final_result": final_result,
             "run_summary": summary,
         }
@@ -336,6 +450,21 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         state.run_id,
         "top_priority_action_queue",
         agenda_artifacts["top_priority_action_queue"],
+    )
+    state.artifact_paths["mode_capability_manifest"] = write_run_artifact(
+        artifacts_dir, state.run_id, "mode_capability_manifest", mode_capability_manifest
+    )
+    state.artifact_paths["adapter_contract_results"] = write_run_artifact(
+        artifacts_dir, state.run_id, "adapter_contract_results", adapter_contract_results
+    )
+    state.artifact_paths["structural_parity_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "structural_parity_report", structural_parity_report
+    )
+    state.artifact_paths["mode_quality_delta_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "mode_quality_delta_report", mode_quality_delta_report
+    )
+    state.artifact_paths["real_mode_readiness_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "real_mode_readiness_report", real_mode_readiness_report
     )
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
     summary["artifact_paths"] = {**state.artifact_paths, "run_summary": expected_artifact_paths["run_summary"]}

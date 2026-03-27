@@ -56,6 +56,11 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
         "program_summary",
         "persistent_carryover_items",
         "top_priority_action_queue",
+        "mode_capability_manifest",
+        "adapter_contract_results",
+        "structural_parity_report",
+        "mode_quality_delta_report",
+        "real_mode_readiness_report",
         "final_result",
         "run_summary",
     }
@@ -84,4 +89,3 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     assert "reused_hypotheses_count" in delta
     assert isinstance(agenda.get("agenda_item_ids"), list)
     assert isinstance(queue.get("queue"), list)
-

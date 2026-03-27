@@ -233,6 +233,39 @@ def _build_bundle() -> dict:
             "confidence_changes": [],
             "stop_reason_diff": {"removed": [], "added": []},
         },
+        "mode_capability_manifest": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "mode_label": "fallback",
+            "plane_modes": {},
+            "capabilities": {},
+        },
+        "adapter_contract_results": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "overall_ok": True,
+            "results": [],
+        },
+        "structural_parity_report": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "status": "ok",
+            "required_artifacts": [],
+            "missing_artifacts": [],
+        },
+        "mode_quality_delta_report": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "mode_label": "fallback",
+            "deltas": [],
+        },
+        "real_mode_readiness_report": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "readiness": "fallback_only",
+            "blockers": [],
+            "checks": {},
+        },
         "final_result": {
             "run_id": "run_h",
             "claims": [],
@@ -287,7 +320,9 @@ def _build_bundle() -> dict:
                 "hypotheses", "evidence_package", "synthesis", "critique", "evidence_gap_records", "followup_retrieval_results",
                 "challenger_retrieval_results", "readjudication_deltas", "cross_run_memory_snapshot", "reused_prior_run_items",
                 "carryover_unresolved_items", "cross_run_delta_summary", "research_agenda", "agenda_items", "agenda_priority_scores",
-                "program_summary", "persistent_carryover_items", "top_priority_action_queue", "final_result", "run_summary"
+                "program_summary", "persistent_carryover_items", "top_priority_action_queue", "mode_capability_manifest",
+                "adapter_contract_results", "structural_parity_report", "mode_quality_delta_report",
+                "real_mode_readiness_report", "final_result", "run_summary"
             )},
             "adaptive_reasoning_summary": {},
         },
@@ -299,7 +334,9 @@ def _build_bundle() -> dict:
                 "hypotheses", "evidence_package", "synthesis", "critique", "evidence_gap_records", "followup_retrieval_results",
                 "challenger_retrieval_results", "readjudication_deltas", "cross_run_memory_snapshot", "reused_prior_run_items",
                 "carryover_unresolved_items", "cross_run_delta_summary", "research_agenda", "agenda_items", "agenda_priority_scores",
-                "program_summary", "persistent_carryover_items", "top_priority_action_queue", "final_result", "run_summary"
+                "program_summary", "persistent_carryover_items", "top_priority_action_queue", "mode_capability_manifest",
+                "adapter_contract_results", "structural_parity_report", "mode_quality_delta_report",
+                "real_mode_readiness_report", "final_result", "run_summary"
             )},
             "epistemic_scorecard": {
                 "selected_hypothesis_id": "h1",
