@@ -36,6 +36,12 @@ EXPECTED_ARTIFACTS = (
     "program_summary",
     "persistent_carryover_items",
     "top_priority_action_queue",
+    "experiment_registry",
+    "experiment_items",
+    "claim_status_protocol",
+    "upgrade_downgrade_rules",
+    "experiment_queue",
+    "experiment_program_summary",
     "mode_capability_manifest",
     "adapter_contract_results",
     "structural_parity_report",
@@ -60,6 +66,18 @@ AGENDA_ACTIONS = {
     "defer_insufficient_signal",
     "mark_persistently_unresolved",
 }
+
+CLAIM_STATUS_LADDER = [
+    "tentative",
+    "weakly_supported",
+    "supported",
+    "strongly_supported",
+    "mixed",
+    "unresolved",
+    "weakened",
+    "unsupported",
+]
+
 
 
 @dataclass
@@ -626,6 +644,136 @@ def validate_top_priority_action_queue(payload: dict[str, Any]) -> list[str]:
     return errors
 
 
+def validate_experiment_registry(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("status_ladder"), list):
+        errors.append("status_ladder must be a list")
+    if not isinstance(payload.get("experiment_ids"), list):
+        errors.append("experiment_ids must be a list")
+    if not isinstance(payload.get("top_experiment_queue_ids"), list):
+        errors.append("top_experiment_queue_ids must be a list")
+    return errors
+
+
+def validate_experiment_items(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    items = payload.get("items")
+    if not isinstance(items, list):
+        errors.append("items must be a list")
+        return errors
+    required = {
+        "experiment_id",
+        "source_run_ids",
+        "hypothesis_id",
+        "claim_id",
+        "experiment_type",
+        "title",
+        "description",
+        "current_status",
+        "target_claim_status",
+        "priority_score",
+        "recommended_method",
+        "recommended_query",
+        "recommended_challenger_query",
+        "success_criteria",
+        "failure_criteria",
+        "rationale",
+    }
+    for idx, row in enumerate(items):
+        if not isinstance(row, dict):
+            errors.append(f"items[{idx}] must be an object")
+            continue
+        missing = sorted(field for field in required if field not in row)
+        if missing:
+            errors.append(f"items[{idx}] missing fields: {', '.join(missing)}")
+        if not isinstance(row.get("source_run_ids"), list):
+            errors.append(f"items[{idx}].source_run_ids must be a list")
+        if row.get("target_claim_status") not in CLAIM_STATUS_LADDER:
+            errors.append(f"items[{idx}].target_claim_status must be in status ladder")
+    return errors
+
+
+def validate_claim_status_protocol(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    claims = payload.get("claims")
+    if not isinstance(claims, list):
+        errors.append("claims must be a list")
+        return errors
+    for idx, row in enumerate(claims):
+        if not isinstance(row, dict):
+            errors.append(f"claims[{idx}] must be an object")
+            continue
+        if not row.get("claim_id"):
+            errors.append(f"claims[{idx}] missing claim_id")
+        protocol = row.get("protocol")
+        if not isinstance(protocol, dict):
+            errors.append(f"claims[{idx}].protocol must be a dict")
+            continue
+        if protocol.get("current_claim_status") not in CLAIM_STATUS_LADDER:
+            errors.append(f"claims[{idx}].protocol.current_claim_status must be in status ladder")
+        if protocol.get("target_claim_status") not in CLAIM_STATUS_LADDER:
+            errors.append(f"claims[{idx}].protocol.target_claim_status must be in status ladder")
+    return errors
+
+
+def validate_upgrade_downgrade_rules(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    rules = payload.get("rules")
+    if not isinstance(rules, list):
+        errors.append("rules must be a list")
+        return errors
+    for idx, row in enumerate(rules):
+        if not isinstance(row, dict):
+            errors.append(f"rules[{idx}] must be an object")
+            continue
+        if not row.get("experiment_id"):
+            errors.append(f"rules[{idx}] missing experiment_id")
+        if not isinstance(row.get("rules"), dict):
+            errors.append(f"rules[{idx}].rules must be a dict")
+    return errors
+
+
+def validate_experiment_queue(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    queue = payload.get("queue")
+    if not isinstance(queue, list):
+        errors.append("queue must be a list")
+        return errors
+    for idx, row in enumerate(queue):
+        if not isinstance(row, dict):
+            errors.append(f"queue[{idx}] must be an object")
+            continue
+        if not row.get("experiment_id"):
+            errors.append(f"queue[{idx}] missing experiment_id")
+    return errors
+
+
+def validate_experiment_program_summary(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    for field in (
+        "top_experiments_next",
+        "most_upgradeable_claims",
+        "most_downgrade_risk_claims",
+        "persistent_unresolved_claim_lines",
+        "deferred_experiments",
+    ):
+        if not isinstance(payload.get(field), list):
+            errors.append(f"{field} must be a list")
+    return errors
+
+
 def validate_mode_capability_manifest(payload: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if not payload.get("run_id"):
@@ -706,6 +854,12 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "program_summary": validate_program_summary,
         "persistent_carryover_items": validate_persistent_carryover_items,
         "top_priority_action_queue": validate_top_priority_action_queue,
+        "experiment_registry": validate_experiment_registry,
+        "experiment_items": validate_experiment_items,
+        "claim_status_protocol": validate_claim_status_protocol,
+        "upgrade_downgrade_rules": validate_upgrade_downgrade_rules,
+        "experiment_queue": validate_experiment_queue,
+        "experiment_program_summary": validate_experiment_program_summary,
         "mode_capability_manifest": validate_mode_capability_manifest,
         "adapter_contract_results": validate_adapter_contract_results,
         "structural_parity_report": validate_structural_parity_report,
@@ -1027,6 +1181,50 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
             )
         )
 
+    experiment_items = available["experiment_items"].get("items", [])
+    experiment_ids = {row.get("experiment_id") for row in experiment_items if isinstance(row, dict)}
+    registry_ids = set(available["experiment_registry"].get("experiment_ids", []))
+    if registry_ids and registry_ids != experiment_ids:
+        errors.append(
+            ValidationErrorDetail(
+                artifact="experiment_registry",
+                message="experiment_registry.experiment_ids must exactly match experiment_items ids",
+            )
+        )
+    queue_ids = {row.get("experiment_id") for row in available["experiment_queue"].get("queue", []) if isinstance(row, dict)}
+    if queue_ids and not queue_ids.issubset(experiment_ids):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="experiment_queue",
+                message="experiment_queue includes unknown experiment_id",
+            )
+        )
+    protocol_ids = {
+        exp_id
+        for row in available["claim_status_protocol"].get("claims", [])
+        if isinstance(row, dict)
+        for exp_id in row.get("linked_experiment_ids", [])
+    }
+    if protocol_ids and not protocol_ids.issubset(experiment_ids):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="claim_status_protocol",
+                message="claim_status_protocol references unknown experiment_id",
+            )
+        )
+    rule_ids = {
+        row.get("experiment_id")
+        for row in available["upgrade_downgrade_rules"].get("rules", [])
+        if isinstance(row, dict)
+    }
+    if rule_ids and not rule_ids.issubset(experiment_ids):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="upgrade_downgrade_rules",
+                message="upgrade_downgrade_rules includes unknown experiment_id",
+            )
+        )
+
     manifest_cases = available["benchmark_corpus_manifest"].get("cases", [])
     result_cases = available["benchmark_results"].get("case_results", [])
     manifest_case_ids = {row.get("case_id") for row in manifest_cases if isinstance(row, dict)}
@@ -1293,6 +1491,65 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "left_queue": left_payload.get("queue", []),
             "right_queue": right_payload.get("queue", []),
         }
+    if artifact == "experiment_registry":
+        return {
+            "left_item_count": left_payload.get("item_count"),
+            "right_item_count": right_payload.get("item_count"),
+            "left_queue_ids": left_payload.get("top_experiment_queue_ids", []),
+            "right_queue_ids": right_payload.get("top_experiment_queue_ids", []),
+        }
+    if artifact == "experiment_items":
+        left_items = left_payload.get("items", [])
+        right_items = right_payload.get("items", [])
+        left_map = {row.get("experiment_id"): row for row in left_items if isinstance(row, dict)}
+        right_map = {row.get("experiment_id"): row for row in right_items if isinstance(row, dict)}
+        shared = set(left_map) & set(right_map)
+        priority_changes = [
+            {
+                "experiment_id": key,
+                "left_priority": left_map[key].get("priority_score"),
+                "right_priority": right_map[key].get("priority_score"),
+            }
+            for key in sorted(shared)
+            if left_map[key].get("priority_score") != right_map[key].get("priority_score")
+        ][:20]
+        status_path_changes = [
+            {
+                "experiment_id": key,
+                "left_target": left_map[key].get("target_claim_status"),
+                "right_target": right_map[key].get("target_claim_status"),
+            }
+            for key in sorted(shared)
+            if left_map[key].get("target_claim_status") != right_map[key].get("target_claim_status")
+        ][:20]
+        return {
+            "left_count": len(left_items),
+            "right_count": len(right_items),
+            "new_items": sorted(set(right_map) - set(left_map))[:20],
+            "resolved_items": sorted(set(left_map) - set(right_map))[:20],
+            "priority_changes": priority_changes,
+            "status_path_changes": status_path_changes,
+        }
+    if artifact == "upgrade_downgrade_rules":
+        return {
+            "left_rule_count": len(left_payload.get("rules", [])),
+            "right_rule_count": len(right_payload.get("rules", [])),
+        }
+    if artifact == "experiment_queue":
+        return {
+            "left_queue_ids": [row.get("experiment_id") for row in left_payload.get("queue", []) if isinstance(row, dict)],
+            "right_queue_ids": [row.get("experiment_id") for row in right_payload.get("queue", []) if isinstance(row, dict)],
+        }
+    if artifact == "experiment_program_summary":
+        return {
+            "left_top_next": [row.get("experiment_id") for row in left_payload.get("top_experiments_next", []) if isinstance(row, dict)],
+            "right_top_next": [row.get("experiment_id") for row in right_payload.get("top_experiments_next", []) if isinstance(row, dict)],
+            "left_persistent_unresolved": left_payload.get("persistent_unresolved_claim_lines", []),
+            "right_persistent_unresolved": right_payload.get("persistent_unresolved_claim_lines", []),
+            "left_deferred": left_payload.get("deferred_experiments", []),
+            "right_deferred": right_payload.get("deferred_experiments", []),
+        }
+
     if artifact == "program_summary":
         return {
             "left_unresolved": left_payload.get("what_remains_unresolved"),

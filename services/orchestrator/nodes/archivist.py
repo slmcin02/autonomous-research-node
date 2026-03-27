@@ -16,6 +16,7 @@ from services.orchestrator.cross_run_memory import (
     build_cross_run_memory_snapshot,
     map_carryover_unresolved_items,
 )
+from services.orchestrator.experiment_registry import build_experiment_artifacts
 from services.orchestrator.mode_parity import (
     build_mode_capability_manifest,
     build_real_mode_readiness_report,
@@ -80,6 +81,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "program_summary": f"{artifacts_dir}/runs/{state.run_id}/program_summary.json",
         "persistent_carryover_items": f"{artifacts_dir}/runs/{state.run_id}/persistent_carryover_items.json",
         "top_priority_action_queue": f"{artifacts_dir}/runs/{state.run_id}/top_priority_action_queue.json",
+        "experiment_registry": f"{artifacts_dir}/runs/{state.run_id}/experiment_registry.json",
+        "experiment_items": f"{artifacts_dir}/runs/{state.run_id}/experiment_items.json",
+        "claim_status_protocol": f"{artifacts_dir}/runs/{state.run_id}/claim_status_protocol.json",
+        "upgrade_downgrade_rules": f"{artifacts_dir}/runs/{state.run_id}/upgrade_downgrade_rules.json",
+        "experiment_queue": f"{artifacts_dir}/runs/{state.run_id}/experiment_queue.json",
+        "experiment_program_summary": f"{artifacts_dir}/runs/{state.run_id}/experiment_program_summary.json",
         "mode_capability_manifest": f"{artifacts_dir}/runs/{state.run_id}/mode_capability_manifest.json",
         "adapter_contract_results": f"{artifacts_dir}/runs/{state.run_id}/adapter_contract_results.json",
         "structural_parity_report": f"{artifacts_dir}/runs/{state.run_id}/structural_parity_report.json",
@@ -207,6 +214,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "program_summary": state.program_summary,
         "persistent_carryover_items": state.persistent_carryover_items,
         "top_priority_action_queue": state.top_priority_action_queue,
+        "experiment_registry": state.experiment_registry,
+        "experiment_items": state.experiment_items,
+        "claim_status_protocol": state.claim_status_protocol,
+        "upgrade_downgrade_rules": state.upgrade_downgrade_rules,
+        "experiment_queue": state.experiment_queue,
+        "experiment_program_summary": state.experiment_program_summary,
         "mode_capability_manifest": mode_capability_manifest,
         "adapter_contract_results": adapter_contract_results,
         "node_progress": [*state.node_progress, "archivist"],
@@ -281,6 +294,32 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         artifact_validation_errors=[],
     )
     acceptance_gate_results["artifact_schema_version"] = state.run_metadata.get("artifact_schema_version")
+    experiment_artifacts = build_experiment_artifacts(
+        run_id=state.run_id,
+        selected_claim_ledger=selected_claim_ledger,
+        evidence_gap_records=state.evidence_gap_records,
+        carryover_unresolved_items=carryover_items,
+        reused_prior_run_items=state.reused_prior_run_items or {},
+        prior_run_memory_snapshots=state.prior_run_memory_snapshots or [],
+        agenda_items=state.agenda_items,
+        benchmark_results=benchmark_results,
+        acceptance_gate_results=acceptance_gate_results,
+        top_k=5,
+    )
+    for payload in experiment_artifacts.values():
+        payload["artifact_schema_version"] = state.run_metadata.get("artifact_schema_version")
+    state.experiment_registry = experiment_artifacts["experiment_registry"]
+    state.experiment_items = list(experiment_artifacts["experiment_items"].get("items", []))
+    state.claim_status_protocol = list(experiment_artifacts["claim_status_protocol"].get("claims", []))
+    state.upgrade_downgrade_rules = list(experiment_artifacts["upgrade_downgrade_rules"].get("rules", []))
+    state.experiment_queue = list(experiment_artifacts["experiment_queue"].get("queue", []))
+    state.experiment_program_summary = experiment_artifacts["experiment_program_summary"]
+    final_result["experiment_registry"] = state.experiment_registry
+    final_result["experiment_items"] = state.experiment_items
+    final_result["claim_status_protocol"] = state.claim_status_protocol
+    final_result["upgrade_downgrade_rules"] = state.upgrade_downgrade_rules
+    final_result["experiment_queue"] = state.experiment_queue
+    final_result["experiment_program_summary"] = state.experiment_program_summary
     trust_signal_summary = build_trust_signal_summary(
         artifacts=benchmark_artifact_view,
         benchmark_results=benchmark_results,
@@ -313,6 +352,9 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "research_agenda": state.research_agenda,
         "program_summary": state.program_summary,
         "top_priority_action_queue": state.top_priority_action_queue,
+        "experiment_registry": state.experiment_registry,
+        "experiment_queue": state.experiment_queue,
+        "experiment_program_summary": state.experiment_program_summary,
         "mode_capability_manifest": mode_capability_manifest,
         "adapter_contract_results": adapter_contract_results,
         "structural_parity_report": structural_parity_report,
@@ -371,6 +413,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "program_summary": state.program_summary,
             "persistent_carryover_items": agenda_artifacts["persistent_carryover_items"],
             "top_priority_action_queue": agenda_artifacts["top_priority_action_queue"],
+            "experiment_registry": experiment_artifacts["experiment_registry"],
+            "experiment_items": experiment_artifacts["experiment_items"],
+            "claim_status_protocol": experiment_artifacts["claim_status_protocol"],
+            "upgrade_downgrade_rules": experiment_artifacts["upgrade_downgrade_rules"],
+            "experiment_queue": experiment_artifacts["experiment_queue"],
+            "experiment_program_summary": experiment_artifacts["experiment_program_summary"],
             "mode_capability_manifest": mode_capability_manifest,
             "adapter_contract_results": adapter_contract_results,
             "structural_parity_report": structural_parity_report,
@@ -508,6 +556,24 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         state.run_id,
         "top_priority_action_queue",
         agenda_artifacts["top_priority_action_queue"],
+    )
+    state.artifact_paths["experiment_registry"] = write_run_artifact(
+        artifacts_dir, state.run_id, "experiment_registry", experiment_artifacts["experiment_registry"]
+    )
+    state.artifact_paths["experiment_items"] = write_run_artifact(
+        artifacts_dir, state.run_id, "experiment_items", experiment_artifacts["experiment_items"]
+    )
+    state.artifact_paths["claim_status_protocol"] = write_run_artifact(
+        artifacts_dir, state.run_id, "claim_status_protocol", experiment_artifacts["claim_status_protocol"]
+    )
+    state.artifact_paths["upgrade_downgrade_rules"] = write_run_artifact(
+        artifacts_dir, state.run_id, "upgrade_downgrade_rules", experiment_artifacts["upgrade_downgrade_rules"]
+    )
+    state.artifact_paths["experiment_queue"] = write_run_artifact(
+        artifacts_dir, state.run_id, "experiment_queue", experiment_artifacts["experiment_queue"]
+    )
+    state.artifact_paths["experiment_program_summary"] = write_run_artifact(
+        artifacts_dir, state.run_id, "experiment_program_summary", experiment_artifacts["experiment_program_summary"]
     )
     state.artifact_paths["mode_capability_manifest"] = write_run_artifact(
         artifacts_dir, state.run_id, "mode_capability_manifest", mode_capability_manifest
