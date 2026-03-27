@@ -54,16 +54,16 @@ def run(state: RunState) -> RunState:
         if hypothesis.get("confidence", 0.0) < 0.55:
             uncertainty_h.append("low_confidence")
             revision_recommendations.append("Require stronger evidence before selection.")
-        per_hypothesis_critique.append(
-            {
-                "hypothesis_id": hypothesis["hypothesis_id"],
-                "weaknesses": weaknesses_h,
-                "missing_evidence": missing_h,
-                "contradictions": contradictions_h,
-                "uncertainty_flags": uncertainty_h,
-                "revision_recommendations": revision_recommendations,
-            }
-        )
+        critique_v1 = {
+            "hypothesis_id": hypothesis["hypothesis_id"],
+            "weaknesses": weaknesses_h,
+            "missing_evidence": missing_h,
+            "contradictions": contradictions_h,
+            "uncertainty_flags": uncertainty_h,
+            "revision_recommendations": revision_recommendations,
+        }
+        per_hypothesis_critique.append(critique_v1)
+        hypothesis["critique_v1"] = critique_v1
 
     state.critique_output = {
         "run_id": state.run_id,

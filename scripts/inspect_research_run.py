@@ -32,6 +32,7 @@ def main() -> int:
         "run_metadata": summary.get("run_metadata"),
         "node_progress": summary.get("node_progress"),
         "artifact_paths": summary.get("artifact_paths"),
+        "revision_stage_enabled": "reviser" in summary.get("node_progress", []),
     }
     print(json.dumps(inspect_payload, indent=2))
     return 0

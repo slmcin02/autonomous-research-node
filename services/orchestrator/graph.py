@@ -11,6 +11,7 @@ from services.orchestrator.nodes import (
     formal_verifier,
     planner,
     retriever,
+    reviser,
     selector,
 )
 from services.orchestrator.research_artifacts import build_run_metadata
@@ -83,6 +84,7 @@ class OrchestratorGraph:
             ("retriever", lambda s: retriever.run(s, self.retrieval_store, self.graph_client, self.tracer)),
             ("analyst", analyst.run),
             ("critic", critic.run),
+            ("reviser", reviser.run),
             ("selector", selector.run),
             ("causal_refuter", lambda s: causal_refuter.run(s, self.duck_client, self.tracer)),
             ("formal_verifier", lambda s: formal_verifier.run(s, settings.artifacts_dir, self.tracer)),
