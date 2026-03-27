@@ -100,12 +100,15 @@ If Graphiti cannot be containerized in-repo for your environment, use an externa
 Contract checks are enforced via `scripts/validate_integrations.py` and can be made strict with `ARN_GRAPHITI_STRICT_CONTRACT=true`.
 
 
-## End-to-end research cycle (core capability wave)
+## End-to-end research cycle (phase 2 reasoning-core wave)
 
-Run a complete local-first fallback research cycle (intake -> retrieval -> graph enrichment -> synthesis -> critique -> archive):
+Run a complete local-first fallback research cycle with hypothesis-driven reasoning
+(intake -> multi-hypothesis planning -> per-hypothesis retrieval + scoring -> per-hypothesis synthesis -> per-hypothesis critique -> ranking/selection -> archive):
 
 ```bash
 make research-fallback
+# or explicit target for hypothesis-driven fallback runs
+make research-hypothesis-fallback
 ```
 
 Direct command form:
@@ -126,8 +129,18 @@ Validate run artifact schemas:
 
 ```bash
 RUN_ID=<run_id> make validate-run-artifacts
+# or alias
+RUN_ID=<run_id> make validate-hypothesis-artifacts
 # or
 python scripts/validate_run_artifacts.py --run-id <run_id> --artifacts-dir artifacts
+```
+
+Inspect ranked hypotheses:
+
+```bash
+RUN_ID=<run_id> make inspect-ranked-hypotheses
+# or
+python scripts/inspect_ranked_hypotheses.py --run-id <run_id> --artifacts-dir artifacts
 ```
 
 Compare two runs locally:
@@ -147,17 +160,19 @@ make research-e2e
 ### Research artifacts produced per run
 
 Each run writes artifacts under `artifacts/runs/<run_id>/`:
+- `hypotheses.json` (candidate hypotheses + scoring fields + ranking + selected hypothesis id)
 - `evidence_package.json` (source-aware evidence list with snippets, ranking metadata, and inclusion reasons)
-- `synthesis.json` (structured findings/claims + supporting evidence references)
-- `critique.json` (checks + weaknesses + uncertainty flags + missing evidence notes)
-- `final_result.json` (final consolidated result with schema versions + run metadata snapshot)
+- `synthesis.json` (per-hypothesis structured findings/claims/open questions + evidence references)
+- `critique.json` (per-hypothesis weaknesses/missing evidence/contradictions/uncertainty/revision recommendations)
+- `final_result.json` (winning hypothesis + ranking rationale + rejected alternatives archive)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 
 Artifact schema contract highlights (`artifact_schema_version=2026-03-research-quality-v1`):
+- `hypotheses`: each hypothesis includes `hypothesis_id`, `statement`, `rationale`, `status`, `support_score`, `confidence`, `contradiction_flag`, and `coverage_gap`, plus ranking + selection output.
 - `evidence_package`: ranked evidence entries with source identifiers, snippet/chunk summary, ranking metadata, inclusion reason, and backend metadata.
-- `synthesis`: explicit findings (`claim`, `evidence_ids`, `confidence`) plus top-level `claims` structure.
-- `critique`: `weaknesses`, `uncertainty_flags`, `missing_evidence`, `low_confidence_claims`, and `contradictions`.
-- `final_result`: consolidated claims + `artifact_schema_versions` + run reproducibility snapshot.
+- `synthesis`: explicit findings (`claim`, `evidence_ids`, `confidence`) plus `per_hypothesis_synthesis` outputs.
+- `critique`: top-level checks plus `per_hypothesis_critique`.
+- `final_result`: consolidated claims + selected hypothesis/ranking metadata + run reproducibility snapshot.
 - `run_summary`: deterministic run metadata snapshot and artifact index, including generation timestamp.
 
 `scripts/validate_run_artifacts.py` validates per-artifact contracts **and** cross-artifact consistency (run-id alignment, schema-version alignment, and synthesis evidence references).

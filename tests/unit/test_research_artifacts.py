@@ -15,6 +15,7 @@ def test_incomplete_artifact_bundle_fails_validation() -> None:
     with pytest.raises(ValueError, match="Malformed run artifacts"):
         validate_or_raise(
             {
+                "hypotheses": {"run_id": "run_a", "hypotheses": []},
                 "evidence_package": {"run_id": "run_a", "evidence": []},
                 "synthesis": {"run_id": "run_a", "findings": []},
                 "critique": {"run_id": "run_a"},
@@ -28,11 +29,30 @@ def test_cross_artifact_reference_mismatch_fails_validation() -> None:
     with pytest.raises(ValueError, match="unknown evidence_id"):
         validate_or_raise(
             {
+                "hypotheses": {
+                    "run_id": "run_x",
+                    "artifact_schema_version": "2026-03-research-quality-v1",
+                    "hypotheses": [
+                        {
+                            "hypothesis_id": "h1",
+                            "statement": "statement",
+                            "rationale": "rationale",
+                            "status": "candidate",
+                            "support_score": 0.2,
+                            "confidence": 0.4,
+                            "contradiction_flag": False,
+                            "coverage_gap": "high",
+                        }
+                    ],
+                    "ranking": [{"hypothesis_id": "h1"}],
+                    "selected_hypothesis_id": "h1",
+                },
                 "evidence_package": {
                     "run_id": "run_x",
                     "artifact_schema_version": "2026-03-research-quality-v1",
                     "retrieval_mode": "fallback",
                     "retrieval_components": {},
+                    "per_hypothesis_evidence": [],
                     "evidence": [
                         {
                             "evidence_id": "e1",
@@ -48,6 +68,7 @@ def test_cross_artifact_reference_mismatch_fails_validation() -> None:
                     "run_id": "run_x",
                     "artifact_schema_version": "2026-03-research-quality-v1",
                     "findings": [{"claim": "A", "evidence_ids": ["missing"], "confidence": 0.7}],
+                    "per_hypothesis_synthesis": [],
                     "claims": [{"claim_id": "c1"}],
                 },
                 "critique": {
@@ -58,12 +79,16 @@ def test_cross_artifact_reference_mismatch_fails_validation() -> None:
                     "missing_evidence": [],
                     "low_confidence_claims": [],
                     "contradictions": [],
+                    "per_hypothesis_critique": [],
                 },
                 "final_result": {
                     "run_id": "run_x",
                     "claims": [],
                     "run_metadata": {},
+                    "selected_hypothesis_id": "h1",
+                    "hypothesis_ranking": [{"hypothesis_id": "h1"}],
                     "artifact_schema_versions": {
+                        "hypotheses": "2026-03-research-quality-v1",
                         "evidence_package": "2026-03-research-quality-v1",
                         "synthesis": "2026-03-research-quality-v1",
                         "critique": "2026-03-research-quality-v1",
@@ -89,6 +114,7 @@ def test_cross_artifact_reference_mismatch_fails_validation() -> None:
 
 def test_compare_runs_reports_changes() -> None:
     artifact_paths = {
+        "hypotheses": "h",
         "evidence_package": "x",
         "synthesis": "y",
         "critique": "z",
@@ -96,11 +122,30 @@ def test_compare_runs_reports_changes() -> None:
         "run_summary": "m",
     }
     left = {
+        "hypotheses": {
+            "run_id": "left",
+            "artifact_schema_version": "2026-03-research-quality-v1",
+            "selected_hypothesis_id": "h1",
+            "ranking": [{"hypothesis_id": "h1", "rank": 1}],
+            "hypotheses": [
+                {
+                    "hypothesis_id": "h1",
+                    "statement": "A",
+                    "rationale": "r",
+                    "status": "supported",
+                    "support_score": 0.8,
+                    "confidence": 0.7,
+                    "contradiction_flag": False,
+                    "coverage_gap": "low",
+                }
+            ],
+        },
         "evidence_package": {
             "run_id": "left",
             "artifact_schema_version": "2026-03-research-quality-v1",
             "retrieval_mode": "fallback",
             "retrieval_components": {},
+            "per_hypothesis_evidence": [],
             "evidence": [
                 {
                     "evidence_id": "e1",
@@ -116,6 +161,7 @@ def test_compare_runs_reports_changes() -> None:
             "run_id": "left",
             "artifact_schema_version": "2026-03-research-quality-v1",
             "findings": [{"claim": "A", "evidence_ids": ["e1"], "confidence": 0.7}],
+            "per_hypothesis_synthesis": [],
             "claims": [{"claim_id": "c1"}],
         },
         "critique": {
@@ -126,8 +172,16 @@ def test_compare_runs_reports_changes() -> None:
             "missing_evidence": [],
             "low_confidence_claims": [],
             "contradictions": [],
+            "per_hypothesis_critique": [],
         },
-        "final_result": {"run_id": "left", "claims": [], "run_metadata": {}, "artifact_schema_versions": {}},
+        "final_result": {
+            "run_id": "left",
+            "claims": [],
+            "run_metadata": {},
+            "selected_hypothesis_id": "h1",
+            "hypothesis_ranking": [{"hypothesis_id": "h1"}],
+            "artifact_schema_versions": {},
+        },
         "run_summary": {"run_id": "left", "artifact_paths": artifact_paths, "run_metadata": {}, "generated_at_utc": "t"},
     }
     right = {
@@ -136,6 +190,7 @@ def test_compare_runs_reports_changes() -> None:
             "run_id": "right",
             "artifact_schema_version": "2026-03-research-quality-v1",
             "findings": [{"claim": "B", "evidence_ids": ["e1"], "confidence": 0.6}],
+            "per_hypothesis_synthesis": [],
             "claims": [{"claim_id": "c1"}],
         },
     }

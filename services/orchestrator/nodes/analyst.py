@@ -5,25 +5,55 @@ from services.storage.provenance import stable_id
 def run(state: RunState) -> RunState:
     text = f"Claim about: {state.user_query}"
     top_evidence = state.evidence_package.get("evidence", [])[:3]
+    evidence_by_id = {item.get("evidence_id"): item for item in state.evidence_package.get("evidence", []) if item.get("evidence_id")}
     evidence_ids = [item.get("evidence_id") for item in top_evidence if item.get("evidence_id")]
     confidence = 0.72 if state.evidence_packet_ids else 0.45
-    findings = [
-        {
-            "finding_id": f"finding_{idx + 1}",
-            "claim": f"Finding {idx + 1}: {item.get('title', 'Untitled evidence')}",
-            "evidence_ids": [item.get("evidence_id")],
-            "rationale": item.get("inclusion_reason", "Included in top-ranked supporting evidence."),
-            "strength": "moderate" if float(item.get("ranking", {}).get("score", 0.0)) >= 0.5 else "weak",
-            "confidence": 0.75 if float(item.get("ranking", {}).get("score", 0.0)) >= 0.5 else 0.45,
-        }
-        for idx, item in enumerate(top_evidence)
-    ]
+    findings = []
+    per_hypothesis_synthesis: list[dict] = []
+    for hypothesis in state.hypotheses:
+        hyp_evidence_ids = hypothesis.get("evidence_ids", [])
+        hyp_findings = [
+            {
+                "claim": f"{hypothesis['statement']} | evidence: {evidence_by_id[eid].get('title', 'untitled')}",
+                "evidence_ids": [eid],
+                "confidence": min(0.95, max(0.2, hypothesis.get("confidence", 0.4))),
+            }
+            for eid in hyp_evidence_ids[:3]
+            if eid in evidence_by_id
+        ]
+        findings.extend(
+            {
+                "finding_id": stable_id("finding", f"{hypothesis['hypothesis_id']}:{idx}"),
+                "claim": finding["claim"],
+                "evidence_ids": finding["evidence_ids"],
+                "rationale": "Per-hypothesis synthesis derived from mapped retrieval evidence.",
+                "strength": "moderate" if finding["confidence"] >= 0.6 else "weak",
+                "confidence": finding["confidence"],
+                "hypothesis_id": hypothesis["hypothesis_id"],
+            }
+            for idx, finding in enumerate(hyp_findings, start=1)
+        )
+        per_hypothesis_synthesis.append(
+            {
+                "hypothesis_id": hypothesis["hypothesis_id"],
+                "statement": hypothesis["statement"],
+                "findings": hyp_findings,
+                "claims": [f"Support trajectory for {hypothesis['hypothesis_id']}"],
+                "open_questions": (
+                    []
+                    if len(hyp_findings) >= 2
+                    else [f"Need broader independent evidence for hypothesis {hypothesis['hypothesis_id']}."]
+                ),
+                "confidence": hypothesis.get("confidence", 0.4),
+            }
+        )
     synthesis = {
         "run_id": state.run_id,
         "query": state.user_query,
         "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
-        "summary": f"Synthesized {len(top_evidence)} top evidence items for the research question.",
+        "summary": f"Synthesized {len(state.hypotheses)} hypotheses with mapped evidence packages.",
         "findings": findings,
+        "per_hypothesis_synthesis": per_hypothesis_synthesis,
         "claims": [
             {
                 "claim_id": "primary_claim",

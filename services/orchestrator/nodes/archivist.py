@@ -28,11 +28,21 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
 
     state.archive_id = archive_id
     expected_artifact_paths = {
+        "hypotheses": f"{artifacts_dir}/runs/{state.run_id}/hypotheses.json",
         "evidence_package": f"{artifacts_dir}/runs/{state.run_id}/evidence_package.json",
         "synthesis": f"{artifacts_dir}/runs/{state.run_id}/synthesis.json",
         "critique": f"{artifacts_dir}/runs/{state.run_id}/critique.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
+    }
+    hypotheses_artifact = {
+        "run_id": state.run_id,
+        "query": state.user_query,
+        "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+        "hypotheses": state.hypotheses,
+        "ranking": state.hypothesis_ranking,
+        "selected_hypothesis_id": state.selected_hypothesis_id,
+        "run_metadata": state.run_metadata,
     }
     final_result = {
         "run_id": state.run_id,
@@ -45,6 +55,9 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "causal_notes": state.causal_notes,
         "formal_notes": state.formal_notes,
         "execution_notes": state.execution_notes,
+        "selected_hypothesis_id": state.selected_hypothesis_id,
+        "hypothesis_ranking": state.hypothesis_ranking,
+        "rejected_hypotheses": [r for r in state.hypothesis_ranking if not r.get("selected")],
         "node_progress": [*state.node_progress, "archivist"],
     }
 
@@ -58,9 +71,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "node_progress": [*state.node_progress, "archivist"],
         "claim_count": len(claims),
         "evidence_count": len(state.evidence_package.get("evidence", [])),
+        "hypothesis_count": len(state.hypotheses),
+        "selected_hypothesis_id": state.selected_hypothesis_id,
     }
     validate_or_raise(
         {
+            "hypotheses": hypotheses_artifact,
             "evidence_package": state.evidence_package,
             "synthesis": state.synthesis_output,
             "critique": state.critique_output,
@@ -69,6 +85,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         }
     )
 
+    state.artifact_paths["hypotheses"] = write_run_artifact(artifacts_dir, state.run_id, "hypotheses", hypotheses_artifact)
     state.artifact_paths["evidence_package"] = write_run_artifact(artifacts_dir, state.run_id, "evidence_package", state.evidence_package)
     state.artifact_paths["synthesis"] = write_run_artifact(artifacts_dir, state.run_id, "synthesis", state.synthesis_output)
     state.artifact_paths["critique"] = write_run_artifact(artifacts_dir, state.run_id, "critique", state.critique_output)
@@ -78,7 +95,14 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     state.node_progress.append("archivist")
 
     file = out_dir / f"{archive_id}.json"
-    payload = {"run_id": state.run_id, "claims": claims, "node_progress": state.node_progress, "artifacts": state.artifact_paths}
+    payload = {
+        "run_id": state.run_id,
+        "selected_hypothesis_id": state.selected_hypothesis_id,
+        "hypothesis_ranking": state.hypothesis_ranking,
+        "claims": claims,
+        "node_progress": state.node_progress,
+        "artifacts": state.artifact_paths,
+    }
     file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
     if tracer is not None:

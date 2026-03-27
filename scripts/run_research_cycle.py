@@ -46,6 +46,8 @@ def main() -> int:
         "run": run,
         "run_id": state.get("run_id"),
         "archive_id": state.get("archive_id"),
+        "selected_hypothesis_id": state.get("selected_hypothesis_id"),
+        "hypothesis_ranking": state.get("hypothesis_ranking", []),
         "node_progress": state.get("node_progress", []),
         "artifact_paths": state.get("artifact_paths", {}),
     }

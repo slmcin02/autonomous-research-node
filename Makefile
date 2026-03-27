@@ -4,6 +4,7 @@
 	boot-fallback boot-mixed boot-real down-stack \
 	smoke-fallback smoke-mixed smoke-real smoke-http-fallback smoke-http-mixed smoke-http-real \
 	research-fallback inspect-research research-e2e \
+	research-hypothesis-fallback inspect-ranked-hypotheses validate-hypothesis-artifacts \
 	validate-run-artifacts compare-runs \
 	eval-fast eval-full eval-regression eval-summary
 
@@ -104,8 +105,17 @@ eval-summary:
 research-fallback:
 	python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id fallback-wave
 
+research-hypothesis-fallback:
+	python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id hypothesis-wave
+
 inspect-research:
 	python scripts/inspect_research_run.py --run-id $${RUN_ID:?set RUN_ID=<run_id>}
+
+inspect-ranked-hypotheses:
+	python scripts/inspect_ranked_hypotheses.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-hypothesis-artifacts:
+	python scripts/validate_run_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
 validate-run-artifacts:
 	python scripts/validate_run_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

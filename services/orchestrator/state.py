@@ -44,6 +44,9 @@ class RunState(ModelMixin):
     synthesis_output: dict[str, Any] = dict_field()
     critique_output: dict[str, Any] = dict_field()
     run_metadata: dict[str, Any] = dict_field()
+    hypotheses: list[dict[str, Any]] = list_field()
+    selected_hypothesis_id: str | None = None
+    hypothesis_ranking: list[dict[str, Any]] = list_field()
 
 
 @dataclass
@@ -85,3 +88,15 @@ class RunRequest(ModelMixin):
 @dataclass
 class IngestRequest(ModelMixin):
     documents: list[dict[str, Any]]
+
+
+@dataclass
+class HypothesisRecord(ModelMixin):
+    hypothesis_id: str
+    statement: str
+    rationale: str
+    status: str = "candidate"
+    support_score: float = 0.0
+    confidence: float = 0.0
+    contradiction_flag: bool = False
+    coverage_gap: str = "unknown"
