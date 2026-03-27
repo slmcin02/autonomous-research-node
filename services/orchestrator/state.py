@@ -58,6 +58,12 @@ class RunState(ModelMixin):
     reused_prior_run_items: dict[str, Any] = dict_field()
     carryover_unresolved_items: list[dict[str, Any]] = list_field()
     cross_run_delta_summary: dict[str, Any] = dict_field()
+    research_agenda: dict[str, Any] = dict_field()
+    agenda_items: list[dict[str, Any]] = list_field()
+    agenda_priority_scores: list[dict[str, Any]] = list_field()
+    program_summary: dict[str, Any] = dict_field()
+    persistent_carryover_items: list[dict[str, Any]] = list_field()
+    top_priority_action_queue: list[dict[str, Any]] = list_field()
 
 
 @dataclass

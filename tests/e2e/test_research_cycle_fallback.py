@@ -50,6 +50,12 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
         "reused_prior_run_items",
         "carryover_unresolved_items",
         "cross_run_delta_summary",
+        "research_agenda",
+        "agenda_items",
+        "agenda_priority_scores",
+        "program_summary",
+        "persistent_carryover_items",
+        "top_priority_action_queue",
         "final_result",
         "run_summary",
     }
@@ -69,10 +75,13 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     final_result = json.loads(Path(artifact_paths["final_result"]).read_text(encoding="utf-8"))
     carryover = json.loads(Path(artifact_paths["carryover_unresolved_items"]).read_text(encoding="utf-8"))
     delta = json.loads(Path(artifact_paths["cross_run_delta_summary"]).read_text(encoding="utf-8"))
+    agenda = json.loads(Path(artifact_paths["research_agenda"]).read_text(encoding="utf-8"))
+    queue = json.loads(Path(artifact_paths["top_priority_action_queue"]).read_text(encoding="utf-8"))
     assert isinstance(final_result.get("selected_claim_ledger"), list)
     assert final_result.get("epistemic_scorecard", {}).get("selected_claim_verdicts") is not None
     assert isinstance(final_result.get("adaptive_reasoning_summary"), dict)
     assert isinstance(carryover.get("items"), list)
     assert "reused_hypotheses_count" in delta
-
+    assert isinstance(agenda.get("agenda_item_ids"), list)
+    assert isinstance(queue.get("queue"), list)
 

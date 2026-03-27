@@ -8,6 +8,7 @@ from services.orchestrator.cross_run_memory import (
     build_cross_run_memory_snapshot,
     map_carryover_unresolved_items,
 )
+from services.orchestrator.research_agenda import build_research_program_artifacts
 from services.orchestrator.research_artifacts import artifact_versions, validate_or_raise
 from services.orchestrator.state import ClaimRecord, RunState
 from services.storage.provenance import now_iso, stable_id
@@ -53,6 +54,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "reused_prior_run_items": f"{artifacts_dir}/runs/{state.run_id}/reused_prior_run_items.json",
         "carryover_unresolved_items": f"{artifacts_dir}/runs/{state.run_id}/carryover_unresolved_items.json",
         "cross_run_delta_summary": f"{artifacts_dir}/runs/{state.run_id}/cross_run_delta_summary.json",
+        "research_agenda": f"{artifacts_dir}/runs/{state.run_id}/research_agenda.json",
+        "agenda_items": f"{artifacts_dir}/runs/{state.run_id}/agenda_items.json",
+        "agenda_priority_scores": f"{artifacts_dir}/runs/{state.run_id}/agenda_priority_scores.json",
+        "program_summary": f"{artifacts_dir}/runs/{state.run_id}/program_summary.json",
+        "persistent_carryover_items": f"{artifacts_dir}/runs/{state.run_id}/persistent_carryover_items.json",
+        "top_priority_action_queue": f"{artifacts_dir}/runs/{state.run_id}/top_priority_action_queue.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
     }
@@ -83,6 +90,26 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         current_ranking=state.hypothesis_ranking,
     )
     state.cross_run_delta_summary = cross_run_delta_summary
+    agenda_artifacts = build_research_program_artifacts(
+        run_id=state.run_id,
+        selected_hypothesis_id=state.selected_hypothesis_id,
+        selected_claim_ledger=selected_claim_ledger,
+        evidence_gap_records=state.evidence_gap_records,
+        carryover_unresolved_items=carryover_items,
+        reused_prior_run_items=state.reused_prior_run_items or {},
+        prior_run_memory_snapshots=state.prior_run_memory_snapshots or [],
+        adaptive_reasoning_summary=state.adaptive_reasoning_summary,
+        hypothesis_ranking=state.hypothesis_ranking,
+        top_k=5,
+    )
+    for payload in agenda_artifacts.values():
+        payload["artifact_schema_version"] = state.run_metadata.get("artifact_schema_version")
+    state.research_agenda = agenda_artifacts["research_agenda"]
+    state.agenda_items = list(agenda_artifacts["agenda_items"].get("items", []))
+    state.agenda_priority_scores = list(agenda_artifacts["agenda_priority_scores"].get("scores", []))
+    state.program_summary = agenda_artifacts["program_summary"]
+    state.persistent_carryover_items = list(agenda_artifacts["persistent_carryover_items"].get("items", []))
+    state.top_priority_action_queue = list(agenda_artifacts["top_priority_action_queue"].get("queue", []))
 
     final_result = {
         "run_id": state.run_id,
@@ -110,6 +137,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "reused_prior_run_items": state.reused_prior_run_items,
         "carryover_unresolved_items": carryover_items,
         "cross_run_delta_summary": cross_run_delta_summary,
+        "research_agenda": state.research_agenda,
+        "agenda_items": state.agenda_items,
+        "agenda_priority_scores": state.agenda_priority_scores,
+        "program_summary": state.program_summary,
+        "persistent_carryover_items": state.persistent_carryover_items,
+        "top_priority_action_queue": state.top_priority_action_queue,
         "node_progress": [*state.node_progress, "archivist"],
     }
 
@@ -128,6 +161,9 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "epistemic_scorecard": epistemic_scorecard,
         "adaptive_reasoning_summary": state.adaptive_reasoning_summary,
         "cross_run_delta_summary": cross_run_delta_summary,
+        "research_agenda": state.research_agenda,
+        "program_summary": state.program_summary,
+        "top_priority_action_queue": state.top_priority_action_queue,
     }
     validate_or_raise(
         {
@@ -171,6 +207,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
                 "items": carryover_items,
             },
             "cross_run_delta_summary": cross_run_delta_summary,
+            "research_agenda": state.research_agenda,
+            "agenda_items": agenda_artifacts["agenda_items"],
+            "agenda_priority_scores": agenda_artifacts["agenda_priority_scores"],
+            "program_summary": state.program_summary,
+            "persistent_carryover_items": agenda_artifacts["persistent_carryover_items"],
+            "top_priority_action_queue": agenda_artifacts["top_priority_action_queue"],
             "final_result": final_result,
             "run_summary": summary,
         }
@@ -258,6 +300,42 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         state.run_id,
         "cross_run_delta_summary",
         cross_run_delta_summary,
+    )
+    state.artifact_paths["research_agenda"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "research_agenda",
+        state.research_agenda,
+    )
+    state.artifact_paths["agenda_items"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "agenda_items",
+        agenda_artifacts["agenda_items"],
+    )
+    state.artifact_paths["agenda_priority_scores"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "agenda_priority_scores",
+        agenda_artifacts["agenda_priority_scores"],
+    )
+    state.artifact_paths["program_summary"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "program_summary",
+        state.program_summary,
+    )
+    state.artifact_paths["persistent_carryover_items"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "persistent_carryover_items",
+        agenda_artifacts["persistent_carryover_items"],
+    )
+    state.artifact_paths["top_priority_action_queue"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "top_priority_action_queue",
+        agenda_artifacts["top_priority_action_queue"],
     )
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
     summary["artifact_paths"] = {**state.artifact_paths, "run_summary": expected_artifact_paths["run_summary"]}

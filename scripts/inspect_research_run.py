@@ -35,6 +35,9 @@ def main() -> int:
         "revision_stage_enabled": "reviser" in summary.get("node_progress", []),
         "epistemic_scorecard": summary.get("epistemic_scorecard", {}),
         "cross_run_delta_summary": summary.get("cross_run_delta_summary", {}),
+        "research_agenda": summary.get("research_agenda", {}),
+        "program_summary": summary.get("program_summary", {}),
+        "top_priority_action_queue": summary.get("top_priority_action_queue", []),
     }
     print(json.dumps(inspect_payload, indent=2))
     return 0
