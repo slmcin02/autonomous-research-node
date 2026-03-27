@@ -100,10 +100,10 @@ If Graphiti cannot be containerized in-repo for your environment, use an externa
 Contract checks are enforced via `scripts/validate_integrations.py` and can be made strict with `ARN_GRAPHITI_STRICT_CONTRACT=true`.
 
 
-## End-to-end research cycle (phase 2 reasoning-core wave)
+## End-to-end research cycle (phase 2C evidence adjudication wave)
 
 Run a complete local-first fallback research cycle with hypothesis-driven revision reasoning
-(intake -> multi-hypothesis planning -> per-hypothesis retrieval + scoring -> first-pass synthesis -> first-pass critique -> revision/rescoring -> revised selector -> archive):
+(intake -> multi-hypothesis planning -> per-hypothesis retrieval + scoring -> first-pass synthesis -> first-pass critique -> revision/rescoring -> claim-level evidence adjudication + epistemic scoring -> revised selector -> archive):
 
 ```bash
 make research-fallback
@@ -131,8 +131,8 @@ Validate run artifact schemas:
 
 ```bash
 RUN_ID=<run_id> make validate-run-artifacts
-# or alias
-RUN_ID=<run_id> make validate-hypothesis-artifacts
+# epistemic-specific alias
+RUN_ID=<run_id> make validate-epistemic-artifacts
 # or
 python scripts/validate_run_artifacts.py --run-id <run_id> --artifacts-dir artifacts
 ```
@@ -153,12 +153,23 @@ RUN_ID=<run_id> make inspect-revision-outputs
 python scripts/inspect_revision_outputs.py --run-id <run_id> --artifacts-dir artifacts
 ```
 
+
+Inspect adjudicated claim ledgers:
+
+```bash
+RUN_ID=<run_id> make inspect-claim-ledger
+# or
+python scripts/inspect_claim_ledger.py --run-id <run_id> --artifacts-dir artifacts
+```
+
 Compare two runs locally:
 
 ```bash
 LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-runs
 # or
 python scripts/compare_research_runs.py --left-run-id <run_id_a> --right-run-id <run_id_b> --artifacts-dir artifacts
+# epistemic-focused alias
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-epistemic-runs
 ```
 
 Run CI-safe e2e coverage for full fallback research execution:
@@ -177,16 +188,16 @@ Each run writes artifacts under `artifacts/runs/<run_id>/`:
 - `final_result.json` (winning hypothesis + revision-aware ranking rationale + rejected alternatives archive)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 
-Artifact schema contract highlights (`artifact_schema_version=2026-03-research-quality-v2-revision`):
-- `hypotheses`: each hypothesis includes first-pass fields plus `synthesis_v1`, `critique_v1`, `synthesis_v2`, `revision_notes`, `revision_applied`, `revision_improved_confidence`, `revision_remaining_gaps`, `final_support_score`, `final_confidence`, and `final_contradiction_flag`.
+Artifact schema contract highlights (`artifact_schema_version=2026-03-research-quality-v3-epistemic`):
+- `hypotheses`: each hypothesis includes first-pass fields plus revision outputs and `claim_ledger` entries (`supported` / `mixed` / `unresolved` / `unsupported`) with source-weighted support/contradiction scores, evidence coverage, contradiction severity, and hypothesis-level adjudication.
 - `evidence_package`: ranked evidence entries with source identifiers, snippet/chunk summary, ranking metadata, inclusion reason, and backend metadata.
-- `synthesis`: explicit findings (`claim`, `evidence_ids`, `confidence`) plus `per_hypothesis_synthesis`, `revision_stage`, and `revision_quality_signals`.
+- `synthesis`: explicit findings (`claim`, `evidence_ids`, `confidence`) plus `per_hypothesis_synthesis`, `revision_stage` rows containing claim ledgers/adjudication summaries, and `revision_quality_signals`.
 - `critique`: top-level checks plus `per_hypothesis_critique` and `revision_rescoring`.
-- `final_result`: consolidated claims + revised hypothesis ranking metadata + revision quality signals + reproducibility snapshot.
-- `run_summary`: deterministic run metadata snapshot and artifact index, including generation timestamp.
+- `final_result`: consolidated claims + revised hypothesis ranking metadata + `selected_claim_ledger` + machine-readable `epistemic_scorecard` (claim verdict totals, strongest support/contradiction evidence ids, and confidence rationale).
+- `run_summary`: deterministic run metadata snapshot, artifact index, and mirrored epistemic scorecard for quick inspection.
 
 `scripts/validate_run_artifacts.py` validates per-artifact contracts **and** cross-artifact consistency (run-id alignment, schema-version alignment, and synthesis evidence references).
-`scripts/compare_research_runs.py` now includes both unified diffs and artifact-specific highlights for faster local inspection.
+`scripts/compare_research_runs.py` now includes both unified diffs and epistemic highlights (claim verdict deltas, support/contradiction evidence shifts, and confidence rationale changes).
 
 Claim archives continue to be written under `artifacts/claims/<archive_id>.json`.
 

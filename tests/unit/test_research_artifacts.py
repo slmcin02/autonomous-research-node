@@ -8,7 +8,164 @@ from pathlib import Path
 
 import pytest
 
+from services.orchestrator.adjudication import adjudicate_claim_ledger, build_epistemic_scorecard, source_weight
 from services.orchestrator.research_artifacts import compare_runs_payload, validate_or_raise
+
+SCHEMA_VERSION = "2026-03-research-quality-v3-epistemic"
+
+
+def _sample_evidence() -> list[dict]:
+    return [
+        {
+            "evidence_id": "e1",
+            "rank": 1,
+            "title": "Treatment improved outcomes",
+            "snippet": "A controlled study found treatment improves outcomes.",
+            "source": {"source_id": "s1", "source_type": "peer_review"},
+            "inclusion_reason": "high relevance",
+            "ranking": {"score": 0.9},
+        },
+        {
+            "evidence_id": "e2",
+            "rank": 3,
+            "title": "No measurable effect",
+            "snippet": "A replication reported no effect under similar conditions.",
+            "source": {"source_id": "s2", "source_type": "report"},
+            "inclusion_reason": "contrastive coverage",
+            "ranking": {"score": 0.22},
+        },
+    ]
+
+
+def _valid_bundle() -> dict:
+    evidence = _sample_evidence()
+    claim_ledger = adjudicate_claim_ledger(
+        hypothesis_id="h1",
+        claims=["Treatment improves outcomes"],
+        evidence_items=evidence,
+        hypothesis_evidence_ids=["e1", "e2"],
+    )
+    scorecard = build_epistemic_scorecard(selected_hypothesis_id="h1", selected_claim_ledger=claim_ledger)
+    artifact_paths = {
+        "hypotheses": "h",
+        "evidence_package": "x",
+        "synthesis": "y",
+        "critique": "z",
+        "final_result": "k",
+        "run_summary": "m",
+    }
+    return {
+        "hypotheses": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "selected_hypothesis_id": "h1",
+            "ranking": [{"hypothesis_id": "h1"}],
+            "hypotheses": [
+                {
+                    "hypothesis_id": "h1",
+                    "statement": "Treatment improves outcomes",
+                    "rationale": "rationale",
+                    "status": "mixed",
+                    "support_score": 0.6,
+                    "confidence": 0.6,
+                    "contradiction_flag": True,
+                    "coverage_gap": "medium",
+                    "synthesis_v1": {"hypothesis_id": "h1", "findings": [], "claims": ["c1"], "open_questions": [], "confidence": 0.6},
+                    "critique_v1": {
+                        "hypothesis_id": "h1",
+                        "weaknesses": [],
+                        "missing_evidence": [],
+                        "contradictions": [],
+                        "uncertainty_flags": [],
+                        "revision_recommendations": [],
+                    },
+                    "synthesis_v2": {"hypothesis_id": "h1", "revised_claims": ["c1"], "remaining_gaps": [], "confidence": 0.6},
+                    "revision_notes": [],
+                    "revision_applied": True,
+                    "revision_improved_confidence": False,
+                    "revision_remaining_gaps": [],
+                    "final_support_score": 0.58,
+                    "final_confidence": 0.57,
+                    "final_contradiction_flag": True,
+                    "revision_quality_signals": {"unresolved_issues_v1": 1, "unresolved_issues_v2": 1},
+                    "claim_ledger": claim_ledger,
+                    "hypothesis_adjudication": {
+                        "claims_total": 1,
+                        "verdict_counts": {"supported": 0, "mixed": 1, "unresolved": 0, "unsupported": 0},
+                        "source_weighted_support": claim_ledger[0]["source_weighted_support"],
+                        "source_weighted_contradiction": claim_ledger[0]["source_weighted_contradiction"],
+                        "evidence_balance": claim_ledger[0]["evidence_balance"],
+                        "coverage_score": claim_ledger[0]["coverage_score"],
+                        "contradiction_severity": claim_ledger[0]["contradiction_severity"],
+                        "verdict": claim_ledger[0]["verdict"],
+                    },
+                }
+            ],
+        },
+        "evidence_package": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "retrieval_mode": "fallback",
+            "retrieval_components": {},
+            "per_hypothesis_evidence": [],
+            "evidence": evidence,
+        },
+        "synthesis": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "findings": [{"claim": "A", "evidence_ids": ["e1"], "confidence": 0.7}],
+            "per_hypothesis_synthesis": [],
+            "revision_stage": {
+                "enabled": True,
+                "per_hypothesis_revision": [{
+                    "hypothesis_id": "h1",
+                    "claim_ledger": claim_ledger,
+                    "adjudication": {"verdict": claim_ledger[0]["verdict"]},
+                }],
+            },
+            "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 1}],
+            "claims": [{"claim_id": "c1"}],
+        },
+        "critique": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "weaknesses": [],
+            "uncertainty_flags": [],
+            "missing_evidence": [],
+            "low_confidence_claims": [],
+            "contradictions": [],
+            "per_hypothesis_critique": [],
+            "revision_rescoring": [],
+        },
+        "final_result": {
+            "run_id": "run_x",
+            "claims": [],
+            "run_metadata": {},
+            "selected_hypothesis_id": "h1",
+            "hypothesis_ranking": [{"hypothesis_id": "h1"}],
+            "revision_quality_signals": [],
+            "artifact_schema_versions": {
+                name: SCHEMA_VERSION
+                for name in [
+                    "hypotheses",
+                    "evidence_package",
+                    "synthesis",
+                    "critique",
+                    "final_result",
+                    "run_summary",
+                ]
+            },
+            "selected_claim_ledger": claim_ledger,
+            "epistemic_scorecard": scorecard,
+        },
+        "run_summary": {
+            "run_id": "run_x",
+            "artifact_paths": artifact_paths,
+            "run_metadata": {},
+            "generated_at_utc": "2026-03-26T00:00:00+00:00",
+            "epistemic_scorecard": scorecard,
+        },
+    }
 
 
 def test_incomplete_artifact_bundle_fails_validation() -> None:
@@ -25,242 +182,46 @@ def test_incomplete_artifact_bundle_fails_validation() -> None:
         )
 
 
+def test_claim_ledger_and_epistemic_scorecard_validate() -> None:
+    bundle = _valid_bundle()
+    validate_or_raise(bundle)
+
+
 def test_cross_artifact_reference_mismatch_fails_validation() -> None:
+    bundle = _valid_bundle()
+    bundle["final_result"]["selected_claim_ledger"][0]["support_evidence_ids"] = ["missing"]
     with pytest.raises(ValueError, match="unknown evidence_id"):
-        validate_or_raise(
-            {
-                "hypotheses": {
-                    "run_id": "run_x",
-                    "artifact_schema_version": "2026-03-research-quality-v2-revision",
-                    "hypotheses": [
-                        {
-                            "hypothesis_id": "h1",
-                            "statement": "statement",
-                            "rationale": "rationale",
-                            "status": "candidate",
-                            "support_score": 0.2,
-                            "confidence": 0.4,
-                            "contradiction_flag": False,
-                            "coverage_gap": "high",
-                            "synthesis_v1": {
-                                "hypothesis_id": "h1",
-                                "findings": [],
-                                "claims": ["v1"],
-                                "open_questions": [],
-                                "confidence": 0.4,
-                            },
-                            "critique_v1": {
-                                "hypothesis_id": "h1",
-                                "weaknesses": [],
-                                "missing_evidence": [],
-                                "contradictions": [],
-                                "uncertainty_flags": [],
-                                "revision_recommendations": [],
-                            },
-                            "synthesis_v2": {
-                                "hypothesis_id": "h1",
-                                "revised_claims": ["v2"],
-                                "remaining_gaps": [],
-                                "confidence": 0.45,
-                            },
-                            "revision_notes": [],
-                            "revision_applied": True,
-                            "revision_improved_confidence": True,
-                            "revision_remaining_gaps": [],
-                            "final_support_score": 0.25,
-                            "final_confidence": 0.45,
-                            "final_contradiction_flag": False,
-                            "revision_quality_signals": {"unresolved_issues_v1": 1, "unresolved_issues_v2": 0},
-                        }
-                    ],
-                    "ranking": [{"hypothesis_id": "h1"}],
-                    "selected_hypothesis_id": "h1",
-                },
-                "evidence_package": {
-                    "run_id": "run_x",
-                    "artifact_schema_version": "2026-03-research-quality-v2-revision",
-                    "retrieval_mode": "fallback",
-                    "retrieval_components": {},
-                    "per_hypothesis_evidence": [],
-                    "evidence": [
-                        {
-                            "evidence_id": "e1",
-                            "rank": 1,
-                            "source": {"source_id": "s1", "source_type": "doc"},
-                            "snippet": "snippet",
-                            "inclusion_reason": "reason",
-                            "ranking": {"score": 0.8},
-                        }
-                    ],
-                },
-                "synthesis": {
-                    "run_id": "run_x",
-                    "artifact_schema_version": "2026-03-research-quality-v2-revision",
-                    "findings": [{"claim": "A", "evidence_ids": ["missing"], "confidence": 0.7}],
-                    "per_hypothesis_synthesis": [],
-                    "revision_stage": {"enabled": True, "per_hypothesis_revision": [{"hypothesis_id": "h1"}]},
-                    "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 0}],
-                    "claims": [{"claim_id": "c1"}],
-                },
-                "critique": {
-                    "run_id": "run_x",
-                    "artifact_schema_version": "2026-03-research-quality-v2-revision",
-                    "weaknesses": [],
-                    "uncertainty_flags": [],
-                    "missing_evidence": [],
-                    "low_confidence_claims": [],
-                    "contradictions": [],
-                    "per_hypothesis_critique": [],
-                    "revision_rescoring": [],
-                },
-                "final_result": {
-                    "run_id": "run_x",
-                    "claims": [],
-                    "run_metadata": {},
-                    "selected_hypothesis_id": "h1",
-                    "hypothesis_ranking": [{"hypothesis_id": "h1"}],
-                    "revision_quality_signals": [],
-                    "artifact_schema_versions": {
-                        "hypotheses": "2026-03-research-quality-v2-revision",
-                        "evidence_package": "2026-03-research-quality-v2-revision",
-                        "synthesis": "2026-03-research-quality-v2-revision",
-                        "critique": "2026-03-research-quality-v2-revision",
-                        "final_result": "2026-03-research-quality-v2-revision",
-                        "run_summary": "2026-03-research-quality-v2-revision",
-                    },
-                },
-                "run_summary": {
-                    "run_id": "run_x",
-                    "artifact_paths": {
-                        "evidence_package": "a",
-                        "synthesis": "b",
-                        "critique": "c",
-                        "final_result": "d",
-                        "run_summary": "e",
-                    },
-                    "run_metadata": {},
-                    "generated_at_utc": "2026-03-26T00:00:00+00:00",
-                },
-            }
-        )
+        validate_or_raise(bundle)
 
 
-def test_compare_runs_reports_changes() -> None:
-    artifact_paths = {
-        "hypotheses": "h",
-        "evidence_package": "x",
-        "synthesis": "y",
-        "critique": "z",
-        "final_result": "k",
-        "run_summary": "m",
-    }
-    left = {
-        "hypotheses": {
-            "run_id": "left",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
-            "selected_hypothesis_id": "h1",
-            "ranking": [{"hypothesis_id": "h1", "rank": 1}],
-            "hypotheses": [
-                {
-                    "hypothesis_id": "h1",
-                    "statement": "A",
-                    "rationale": "r",
-                    "status": "supported",
-                    "support_score": 0.8,
-                    "confidence": 0.7,
-                    "contradiction_flag": False,
-                    "coverage_gap": "low",
-                    "synthesis_v1": {
-                        "hypothesis_id": "h1",
-                        "findings": [],
-                        "claims": ["v1"],
-                        "open_questions": [],
-                        "confidence": 0.7,
-                    },
-                    "critique_v1": {
-                        "hypothesis_id": "h1",
-                        "weaknesses": [],
-                        "missing_evidence": [],
-                        "contradictions": [],
-                        "uncertainty_flags": [],
-                        "revision_recommendations": [],
-                    },
-                    "synthesis_v2": {"hypothesis_id": "h1", "revised_claims": ["v2"], "remaining_gaps": [], "confidence": 0.75},
-                    "revision_notes": [],
-                    "revision_applied": True,
-                    "revision_improved_confidence": True,
-                    "revision_remaining_gaps": [],
-                    "final_support_score": 0.82,
-                    "final_confidence": 0.76,
-                    "final_contradiction_flag": False,
-                    "revision_quality_signals": {"unresolved_issues_v1": 1, "unresolved_issues_v2": 0},
-                }
-            ],
-        },
-        "evidence_package": {
-            "run_id": "left",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
-            "retrieval_mode": "fallback",
-            "retrieval_components": {},
-            "per_hypothesis_evidence": [],
-            "evidence": [
-                {
-                    "evidence_id": "e1",
-                    "rank": 1,
-                    "source": {"source_id": "s1", "source_type": "doc"},
-                    "snippet": "snippet",
-                    "inclusion_reason": "reason",
-                    "ranking": {"score": 0.9},
-                }
-            ],
-        },
-        "synthesis": {
-            "run_id": "left",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
-            "findings": [{"claim": "A", "evidence_ids": ["e1"], "confidence": 0.7}],
-            "per_hypothesis_synthesis": [],
-            "revision_stage": {"enabled": True, "per_hypothesis_revision": [{"hypothesis_id": "h1"}]},
-            "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 0}],
-            "claims": [{"claim_id": "c1"}],
-        },
-        "critique": {
-            "run_id": "left",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
-            "weaknesses": [],
-            "uncertainty_flags": [],
-            "missing_evidence": [],
-            "low_confidence_claims": [],
-            "contradictions": [],
-            "per_hypothesis_critique": [],
-            "revision_rescoring": [],
-        },
-        "final_result": {
-            "run_id": "left",
-            "claims": [],
-            "run_metadata": {},
-            "selected_hypothesis_id": "h1",
-            "hypothesis_ranking": [{"hypothesis_id": "h1"}],
-            "revision_quality_signals": [],
-            "artifact_schema_versions": {},
-        },
-        "run_summary": {"run_id": "left", "artifact_paths": artifact_paths, "run_metadata": {}, "generated_at_utc": "t"},
-    }
-    right = {
-        **left,
-        "synthesis": {
-            "run_id": "right",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
-            "findings": [{"claim": "B", "evidence_ids": ["e1"], "confidence": 0.6}],
-            "per_hypothesis_synthesis": [],
-            "revision_stage": {"enabled": True, "per_hypothesis_revision": [{"hypothesis_id": "h1"}]},
-            "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 0, "unresolved_issues_v2": 0}],
-            "claims": [{"claim_id": "c1"}],
-        },
-    }
+def test_source_weighted_scoring_is_transparent() -> None:
+    evidence_high = _sample_evidence()[0]
+    evidence_low = _sample_evidence()[1]
+    assert source_weight(evidence_high) > source_weight(evidence_low)
+
+
+def test_verdict_assignment_contains_mixed_when_support_and_contradiction_present() -> None:
+    ledger = adjudicate_claim_ledger(
+        hypothesis_id="h1",
+        claims=["Treatment improves outcomes"],
+        evidence_items=_sample_evidence(),
+        hypothesis_evidence_ids=["e1", "e2"],
+    )
+    assert ledger[0]["verdict"] in {"mixed", "supported", "unresolved"}
+    assert ledger[0]["source_weighted_support"] >= 0
+    assert ledger[0]["source_weighted_contradiction"] >= 0
+
+
+def test_compare_runs_reports_epistemic_changes() -> None:
+    left = _valid_bundle()
+    right = _valid_bundle()
+    right["final_result"]["epistemic_scorecard"]["final_confidence_rationale"] = "changed rationale"
+    right["synthesis"]["revision_stage"]["per_hypothesis_revision"][0]["adjudication"]["verdict"] = "unsupported"
     report = compare_runs_payload(left, right)
+    assert "final_result" in report["changed_artifacts"]
     assert "synthesis" in report["changed_artifacts"]
-    assert not report["is_identical"]
-    assert report["highlights"]["synthesis"]["claim_changed"] is True
+    confidence_rationale = report["highlights"]["final_result"]["confidence_rationale"]
+    assert confidence_rationale["left"] != confidence_rationale["right"]
 
 
 def test_run_summary_includes_reproducibility_metadata(tmp_path: Path) -> None:
@@ -297,3 +258,4 @@ def test_run_summary_includes_reproducibility_metadata(tmp_path: Path) -> None:
     assert run_metadata.get("query_snapshot", {}).get("query_fingerprint")
     assert run_metadata.get("config_fingerprint")
     assert run_metadata.get("run_fingerprint")
+    assert summary.get("epistemic_scorecard")

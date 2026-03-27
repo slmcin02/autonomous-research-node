@@ -33,6 +33,7 @@ def main() -> int:
         "node_progress": summary.get("node_progress"),
         "artifact_paths": summary.get("artifact_paths"),
         "revision_stage_enabled": "reviser" in summary.get("node_progress", []),
+        "epistemic_scorecard": summary.get("epistemic_scorecard", {}),
     }
     print(json.dumps(inspect_payload, indent=2))
     return 0

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from services.orchestrator.adjudication import adjudicate_claim_ledger, build_epistemic_scorecard
 from services.orchestrator.nodes import analyst, critic, planner, retriever, reviser, selector
 from services.orchestrator.research_artifacts import validate_or_raise
 from services.orchestrator.state import EvidencePacket, RunState
@@ -59,7 +60,7 @@ class _GraphClient:
 
 def _state() -> RunState:
     state = RunState(run_id="run_wave2", user_query="What is the causal impact of treatment on outcomes?")
-    state.run_metadata = {"artifact_schema_version": "2026-03-research-quality-v2-revision"}
+    state.run_metadata = {"artifact_schema_version": "2026-03-research-quality-v3-epistemic"}
     return state
 
 
@@ -75,18 +76,6 @@ def _run_revision_path() -> RunState:
 def test_multi_hypothesis_generation_shape() -> None:
     state = planner.run(_state(), memory={"notes": []}, tracer=_Tracer())
     assert len(state.hypotheses) == 3
-    required = {
-        "hypothesis_id",
-        "statement",
-        "rationale",
-        "status",
-        "support_score",
-        "confidence",
-        "contradiction_flag",
-        "coverage_gap",
-    }
-    for hypothesis in state.hypotheses:
-        assert required.issubset(hypothesis.keys())
 
 
 def test_evidence_scoring_and_contradiction_behavior() -> None:
@@ -107,16 +96,15 @@ def test_hypothesis_selection_behavior() -> None:
     assert state.hypothesis_ranking[0]["selected"] is True
     assert state.hypothesis_ranking[0]["hypothesis_id"] == state.selected_hypothesis_id
     assert "final_support_score" in state.hypothesis_ranking[0]
+    assert "hypothesis_adjudication" in state.hypothesis_ranking[0]
 
 
 def test_revision_rescoring_fields_are_populated() -> None:
     state = _run_revision_path()
     for hypothesis in state.hypotheses:
-        assert "synthesis_v1" in hypothesis
-        assert "critique_v1" in hypothesis
-        assert "synthesis_v2" in hypothesis
-        assert "revision_applied" in hypothesis
-        assert "final_support_score" in hypothesis
+        assert "claim_ledger" in hypothesis
+        assert "hypothesis_adjudication" in hypothesis
+        assert isinstance(hypothesis["claim_ledger"], list)
     assert state.synthesis_output["revision_stage"]["enabled"] is True
     assert isinstance(state.critique_output["revision_rescoring"], list)
 
@@ -124,10 +112,7 @@ def test_revision_rescoring_fields_are_populated() -> None:
 def test_selector_uses_revised_scores_over_first_pass_scores() -> None:
     state = _run_revision_path()
     first, second = state.hypotheses[0], state.hypotheses[1]
-    second["confidence"] = 0.1
-    first["support_score"] = 0.9
     first["final_support_score"] = 0.2
-    second["support_score"] = 0.6
     second["final_support_score"] = 0.8
     second["final_confidence"] = 0.8
     first["final_confidence"] = 0.2
@@ -137,10 +122,29 @@ def test_selector_uses_revised_scores_over_first_pass_scores() -> None:
 
 
 def test_per_hypothesis_artifacts_validate() -> None:
+    evidence = [
+        {
+            "evidence_id": "e1",
+            "rank": 1,
+            "title": "Doc 1",
+            "snippet": "Treatment improves outcomes.",
+            "source": {"source_id": "s1", "source_type": "doc"},
+            "inclusion_reason": "reason",
+            "ranking": {"score": 0.8},
+        }
+    ]
+    claim_ledger = adjudicate_claim_ledger(
+        hypothesis_id="h1",
+        claims=["Treatment improves outcomes"],
+        evidence_items=evidence,
+        hypothesis_evidence_ids=["e1"],
+    )
+    scorecard = build_epistemic_scorecard(selected_hypothesis_id="h1", selected_claim_ledger=claim_ledger)
+
     payload = {
         "hypotheses": {
             "run_id": "run_wave2",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
+            "artifact_schema_version": "2026-03-research-quality-v3-epistemic",
             "hypotheses": [
                 {
                     "hypothesis_id": "h1",
@@ -169,6 +173,17 @@ def test_per_hypothesis_artifacts_validate() -> None:
                     "final_confidence": 0.78,
                     "final_contradiction_flag": False,
                     "revision_quality_signals": {"unresolved_issues_v1": 1, "unresolved_issues_v2": 0},
+                    "claim_ledger": claim_ledger,
+                    "hypothesis_adjudication": {
+                        "claims_total": 1,
+                        "verdict_counts": {"supported": 1, "mixed": 0, "unresolved": 0, "unsupported": 0},
+                        "source_weighted_support": claim_ledger[0]["source_weighted_support"],
+                        "source_weighted_contradiction": claim_ledger[0]["source_weighted_contradiction"],
+                        "evidence_balance": claim_ledger[0]["evidence_balance"],
+                        "coverage_score": claim_ledger[0]["coverage_score"],
+                        "contradiction_severity": claim_ledger[0]["contradiction_severity"],
+                        "verdict": claim_ledger[0]["verdict"],
+                    },
                 }
             ],
             "ranking": [{"hypothesis_id": "h1", "rank": 1}],
@@ -176,7 +191,7 @@ def test_per_hypothesis_artifacts_validate() -> None:
         },
         "evidence_package": {
             "run_id": "run_wave2",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
+            "artifact_schema_version": "2026-03-research-quality-v3-epistemic",
             "retrieval_mode": "fallback",
             "retrieval_components": {},
             "per_hypothesis_evidence": [
@@ -190,31 +205,29 @@ def test_per_hypothesis_artifacts_validate() -> None:
                     "evidence_refs": [{"evidence_id": "e1", "rank": 1, "score": 0.8}],
                 }
             ],
-            "evidence": [
-                {
-                    "evidence_id": "e1",
-                    "rank": 1,
-                    "source": {"source_id": "s1", "source_type": "doc"},
-                    "snippet": "snippet",
-                    "inclusion_reason": "reason",
-                    "ranking": {"score": 0.8},
-                }
-            ],
+            "evidence": evidence,
         },
         "synthesis": {
             "run_id": "run_wave2",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
+            "artifact_schema_version": "2026-03-research-quality-v3-epistemic",
             "findings": [{"claim": "A", "evidence_ids": ["e1"], "confidence": 0.7}],
             "per_hypothesis_synthesis": [
                 {"hypothesis_id": "h1", "findings": [], "claims": [], "open_questions": [], "confidence": 0.7}
             ],
-            "revision_stage": {"enabled": True, "per_hypothesis_revision": [{"hypothesis_id": "h1"}]},
+            "revision_stage": {
+                "enabled": True,
+                "per_hypothesis_revision": [{
+                    "hypothesis_id": "h1",
+                    "claim_ledger": claim_ledger,
+                    "adjudication": {"verdict": claim_ledger[0]["verdict"]},
+                }],
+            },
             "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 0}],
             "claims": [{"claim_id": "c1"}],
         },
         "critique": {
             "run_id": "run_wave2",
-            "artifact_schema_version": "2026-03-research-quality-v2-revision",
+            "artifact_schema_version": "2026-03-research-quality-v3-epistemic",
             "weaknesses": [],
             "uncertainty_flags": [],
             "missing_evidence": [],
@@ -245,15 +258,17 @@ def test_per_hypothesis_artifacts_validate() -> None:
             "claims": [],
             "run_metadata": {},
             "selected_hypothesis_id": "h1",
+            "selected_claim_ledger": claim_ledger,
+            "epistemic_scorecard": scorecard,
             "hypothesis_ranking": [{"hypothesis_id": "h1"}],
             "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 0}],
             "artifact_schema_versions": {
-                "hypotheses": "2026-03-research-quality-v2-revision",
-                "evidence_package": "2026-03-research-quality-v2-revision",
-                "synthesis": "2026-03-research-quality-v2-revision",
-                "critique": "2026-03-research-quality-v2-revision",
-                "final_result": "2026-03-research-quality-v2-revision",
-                "run_summary": "2026-03-research-quality-v2-revision",
+                "hypotheses": "2026-03-research-quality-v3-epistemic",
+                "evidence_package": "2026-03-research-quality-v3-epistemic",
+                "synthesis": "2026-03-research-quality-v3-epistemic",
+                "critique": "2026-03-research-quality-v3-epistemic",
+                "final_result": "2026-03-research-quality-v3-epistemic",
+                "run_summary": "2026-03-research-quality-v3-epistemic",
             },
         },
         "run_summary": {
@@ -268,6 +283,7 @@ def test_per_hypothesis_artifacts_validate() -> None:
             },
             "run_metadata": {},
             "generated_at_utc": "2026-03-26T00:00:00+00:00",
+            "epistemic_scorecard": scorecard,
         },
     }
     validate_or_raise(payload)

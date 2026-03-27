@@ -49,3 +49,8 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     assert run_summary["hypothesis_count"] >= 1
     assert run_summary["selected_hypothesis_id"]
     assert "archivist" in run_summary["node_progress"]
+    assert run_summary.get("epistemic_scorecard", {}).get("selected_hypothesis_id")
+
+    final_result = json.loads(Path(artifact_paths["final_result"]).read_text(encoding="utf-8"))
+    assert isinstance(final_result.get("selected_claim_ledger"), list)
+    assert final_result.get("epistemic_scorecard", {}).get("selected_claim_verdicts") is not None
