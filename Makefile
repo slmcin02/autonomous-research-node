@@ -9,6 +9,7 @@
 	research-adaptive-fallback inspect-evidence-gaps inspect-readjudication-deltas validate-adaptive-artifacts \
 	validate-run-artifacts validate-epistemic-artifacts compare-runs compare-epistemic-runs \
 	inspect-claim-ledger inspect-cross-run-memory generate-cross-run-memory-snapshot validate-cross-run-artifacts \
+	generate-research-agenda inspect-research-agenda inspect-top-action-queue validate-agenda-artifacts compare-agenda-runs \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
@@ -179,3 +180,18 @@ inspect-cross-run-memory:
 
 validate-cross-run-artifacts:
 	python scripts/validate_run_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+generate-research-agenda:
+	python scripts/generate_research_agenda.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts} --write
+
+inspect-research-agenda:
+	python scripts/inspect_research_agenda.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-top-action-queue:
+	python scripts/inspect_top_action_queue.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-agenda-artifacts:
+	python scripts/validate_agenda_program_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-agenda-runs:
+	python scripts/compare_research_agendas.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

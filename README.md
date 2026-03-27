@@ -204,6 +204,16 @@ python scripts/compare_research_runs.py --left-run-id <run_id_a> --right-run-id 
 LEFT_BUNDLE=<bundle_a.json> RIGHT_BUNDLE=<bundle_b.json> make compare-epistemic-runs
 ```
 
+Generate / inspect / validate research-program agenda artifacts:
+
+```bash
+RUN_ID=<run_id> make generate-research-agenda
+RUN_ID=<run_id> make inspect-research-agenda
+RUN_ID=<run_id> make inspect-top-action-queue
+RUN_ID=<run_id> make validate-agenda-artifacts
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-agenda-runs
+```
+
 Run CI-safe e2e coverage for full fallback research execution:
 
 ```bash
@@ -225,6 +235,12 @@ Each run writes artifacts under `artifacts/runs/<run_id>/`:
 - `reused_prior_run_items.json` (explicit reuse candidates chosen for this run: seed hypotheses, unresolved watchlist, optional gaps/queries)
 - `carryover_unresolved_items.json` (lineage + status for prior unresolved items: remained unresolved / partially improved / resolved)
 - `cross_run_delta_summary.json` (machine-readable current-vs-prior delta: reuse counts, verdict/confidence/stop-reason differences)
+- `research_agenda.json` (agenda index linking source runs and agenda item IDs for unresolved/mixed/carryover/prior-revisit work)
+- `agenda_items.json` (machine-readable agenda items with bounded next-best-action recommendations and rationale)
+- `agenda_priority_scores.json` (transparent score components and final priority score per agenda item)
+- `persistent_carryover_items.json` (promoted recurring unresolved categories: persistent open problems, repeated low-coverage gaps, repeated contradiction cases)
+- `top_priority_action_queue.json` (bounded top queue for next run execution, default top-5)
+- `program_summary.json` (compact research-program status: unresolved now, deferred set, persistent unresolved, and action queue)
 - `final_result.json` (winning hypothesis + revision-aware ranking rationale + rejected alternatives archive)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 
@@ -234,10 +250,13 @@ Artifact schema contract highlights (`artifact_schema_version=2026-03-research-q
 - `synthesis`: explicit findings (`claim`, `evidence_ids`, `confidence`) plus `per_hypothesis_synthesis`, `revision_stage` rows containing claim ledgers/adjudication summaries, and `revision_quality_signals`.
 - `critique`: top-level checks plus `per_hypothesis_critique` and `revision_rescoring`.
 - `final_result`: consolidated claims + revised hypothesis ranking metadata + `selected_claim_ledger` + machine-readable `epistemic_scorecard` (claim verdict totals, strongest support/contradiction evidence ids, and confidence rationale).
+- `agenda_items` + `agenda_priority_scores`: explicit, bounded scoring formula inputs and machine-readable next-best-action labels (`retrieve_more_support`, `run_challenger_query`, `resolve_low_coverage`, `disambiguate_mechanism`, `revisit_rejected_hypothesis`, `rerun_with_prior_memory`, `defer_insufficient_signal`, `mark_persistently_unresolved`).
+- `program_summary` + `top_priority_action_queue`: deterministic top-priority queue and concise what-next guidance for follow-up runs.
 - `run_summary`: deterministic run metadata snapshot, artifact index, and mirrored epistemic scorecard for quick inspection.
 
 `scripts/validate_run_artifacts.py` validates per-artifact contracts **and** cross-artifact consistency (run-id alignment, schema-version alignment, and synthesis evidence references).
-`scripts/compare_research_runs.py` now includes both unified diffs and epistemic highlights (claim verdict deltas, support/contradiction evidence shifts, and confidence rationale changes).
+`scripts/validate_agenda_program_artifacts.py` validates agenda/program contracts specifically.
+`scripts/compare_research_runs.py` and `scripts/compare_research_agendas.py` include unified diffs plus agenda highlights (priority shifts, persistent unresolved deltas, action queue differences, and changed recommendations).
 
 Claim archives continue to be written under `artifacts/claims/<archive_id>.json`.
 

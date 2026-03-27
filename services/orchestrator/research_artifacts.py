@@ -22,10 +22,26 @@ EXPECTED_ARTIFACTS = (
     "reused_prior_run_items",
     "carryover_unresolved_items",
     "cross_run_delta_summary",
+    "research_agenda",
+    "agenda_items",
+    "agenda_priority_scores",
+    "program_summary",
+    "persistent_carryover_items",
+    "top_priority_action_queue",
     "final_result",
     "run_summary",
 )
 VERDICTS = {"supported", "mixed", "unresolved", "unsupported"}
+AGENDA_ACTIONS = {
+    "retrieve_more_support",
+    "run_challenger_query",
+    "resolve_low_coverage",
+    "disambiguate_mechanism",
+    "revisit_rejected_hypothesis",
+    "rerun_with_prior_memory",
+    "defer_insufficient_signal",
+    "mark_persistently_unresolved",
+}
 
 
 @dataclass
@@ -476,6 +492,121 @@ def validate_cross_run_delta_summary(payload: dict[str, Any]) -> list[str]:
         errors.append("confidence_changes must be a list")
     return errors
 
+
+def validate_research_agenda(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("source_run_ids"), list):
+        errors.append("source_run_ids must be a list")
+    if not isinstance(payload.get("agenda_item_ids"), list):
+        errors.append("agenda_item_ids must be a list")
+    if not isinstance(payload.get("top_priority_action_queue"), list):
+        errors.append("top_priority_action_queue must be a list")
+    return errors
+
+
+def validate_agenda_items(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    items = payload.get("items")
+    if not isinstance(items, list):
+        errors.append("items must be a list")
+        return errors
+    required = {
+        "agenda_item_id",
+        "source_run_ids",
+        "item_type",
+        "description",
+        "current_status",
+        "priority_score",
+        "urgency",
+        "recurrence_count",
+        "recommended_next_action",
+        "rationale",
+    }
+    for idx, row in enumerate(items):
+        if not isinstance(row, dict):
+            errors.append(f"items[{idx}] must be an object")
+            continue
+        missing = sorted(field for field in required if field not in row)
+        if missing:
+            errors.append(f"items[{idx}] missing fields: {', '.join(missing)}")
+        if row.get("recommended_next_action") not in AGENDA_ACTIONS:
+            errors.append(f"items[{idx}].recommended_next_action must be one of {sorted(AGENDA_ACTIONS)}")
+        if not isinstance(row.get("source_run_ids"), list):
+            errors.append(f"items[{idx}].source_run_ids must be a list")
+    return errors
+
+
+def validate_agenda_priority_scores(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    scores = payload.get("scores")
+    if not isinstance(scores, list):
+        errors.append("scores must be a list")
+        return errors
+    for idx, row in enumerate(scores):
+        if not isinstance(row, dict):
+            errors.append(f"scores[{idx}] must be an object")
+            continue
+        if not row.get("agenda_item_id"):
+            errors.append(f"scores[{idx}] missing agenda_item_id")
+        components = row.get("score_components")
+        if not isinstance(components, dict):
+            errors.append(f"scores[{idx}].score_components must be a dict")
+            continue
+        if "final_score" not in components:
+            errors.append(f"scores[{idx}].score_components missing final_score")
+    return errors
+
+
+def validate_program_summary(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    required_lists = (
+        "what_matters_most_next",
+        "likely_receive_another_run",
+        "should_be_deferred",
+        "unresolved_across_multiple_runs",
+        "action_queue",
+    )
+    for field in required_lists:
+        if not isinstance(payload.get(field), list):
+            errors.append(f"{field} must be a list")
+    return errors
+
+
+def validate_persistent_carryover_items(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("items"), list):
+        errors.append("items must be a list")
+    return errors
+
+
+def validate_top_priority_action_queue(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    queue = payload.get("queue")
+    if not isinstance(queue, list):
+        errors.append("queue must be a list")
+        return errors
+    for idx, row in enumerate(queue):
+        if not isinstance(row, dict):
+            errors.append(f"queue[{idx}] must be an object")
+            continue
+        if row.get("recommended_next_action") not in AGENDA_ACTIONS:
+            errors.append(f"queue[{idx}].recommended_next_action must be one of {sorted(AGENDA_ACTIONS)}")
+        if not row.get("agenda_item_id"):
+            errors.append(f"queue[{idx}] missing agenda_item_id")
+    return errors
+
 def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     validators = {
         "hypotheses": validate_hypotheses,
@@ -490,6 +621,12 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "reused_prior_run_items": validate_reused_prior_run_items,
         "carryover_unresolved_items": validate_carryover_unresolved_items,
         "cross_run_delta_summary": validate_cross_run_delta_summary,
+        "research_agenda": validate_research_agenda,
+        "agenda_items": validate_agenda_items,
+        "agenda_priority_scores": validate_agenda_priority_scores,
+        "program_summary": validate_program_summary,
+        "persistent_carryover_items": validate_persistent_carryover_items,
+        "top_priority_action_queue": validate_top_priority_action_queue,
         "final_result": validate_final_result,
         "run_summary": validate_run_summary,
     }
@@ -707,6 +844,82 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                         message=f"deltas[{idx}].claim_deltas[{cidx}] references unknown claim_id",
                     )
                 )
+
+    agenda_items = available["agenda_items"].get("items", [])
+    agenda_ids = [row.get("agenda_item_id") for row in agenda_items if isinstance(row, dict)]
+    if len(agenda_ids) != len(set(agenda_ids)):
+        errors.append(ValidationErrorDetail(artifact="agenda_items", message="agenda_item_id values must be unique"))
+
+    summary_item_ids = set(available["research_agenda"].get("agenda_item_ids", []))
+    if summary_item_ids and summary_item_ids != set(agenda_ids):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="research_agenda",
+                message="research_agenda.agenda_item_ids must exactly match agenda_items items",
+            )
+        )
+
+    score_ids = {row.get("agenda_item_id") for row in available["agenda_priority_scores"].get("scores", []) if isinstance(row, dict)}
+    if score_ids and score_ids != set(agenda_ids):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="agenda_priority_scores",
+                message="agenda_priority_scores must include one score row per agenda item",
+            )
+        )
+
+    queue_ids = {
+        row.get("agenda_item_id") for row in available["top_priority_action_queue"].get("queue", []) if isinstance(row, dict)
+    }
+    if not queue_ids.issubset(set(agenda_ids)):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="top_priority_action_queue",
+                message="queue includes unknown agenda_item_id",
+            )
+        )
+
+    for idx, row in enumerate(agenda_items):
+        if not isinstance(row, dict):
+            continue
+        if row.get("claim_id") and row.get("claim_id") not in valid_claim_ids:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="agenda_items",
+                    message=f"items[{idx}] references unknown claim_id {row.get('claim_id')}",
+                )
+            )
+        hyp_id = row.get("hypothesis_id")
+        if (
+            hyp_id
+            and hyp_id not in valid_hypothesis_ids
+            and row.get("item_type") not in {"revisit_rejected_hypothesis"}
+        ):
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="agenda_items",
+                    message=f"items[{idx}] references unknown hypothesis_id {hyp_id}",
+                )
+            )
+        if row.get("recommended_next_action") not in AGENDA_ACTIONS:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="agenda_items",
+                    message=f"items[{idx}] recommended_next_action is invalid",
+                )
+            )
+
+    program_summary_queue = {
+        row.get("agenda_item_id") for row in available["program_summary"].get("action_queue", []) if isinstance(row, dict)
+    }
+    if program_summary_queue and not program_summary_queue.issubset(set(agenda_ids)):
+        errors.append(
+            ValidationErrorDetail(
+                artifact="program_summary",
+                message="program_summary.action_queue includes unknown agenda_item_id",
+            )
+        )
+
     return errors
 
 
@@ -850,6 +1063,77 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_selected_hypothesis": right_payload.get("current_selected_hypothesis_id"),
             "left_stop_reason_diff": left_payload.get("stop_reason_diff", {}),
             "right_stop_reason_diff": right_payload.get("stop_reason_diff", {}),
+        }
+    if artifact == "research_agenda":
+        return {
+            "left_item_count": left_payload.get("item_count"),
+            "right_item_count": right_payload.get("item_count"),
+            "left_top_queue_ids": left_payload.get("top_priority_action_queue", []),
+            "right_top_queue_ids": right_payload.get("top_priority_action_queue", []),
+        }
+    if artifact == "agenda_items":
+        left_items = left_payload.get("items", [])
+        right_items = right_payload.get("items", [])
+        left_map = {row.get("agenda_item_id"): row for row in left_items if isinstance(row, dict)}
+        right_map = {row.get("agenda_item_id"): row for row in right_items if isinstance(row, dict)}
+        shared = set(left_map) & set(right_map)
+        priority_changes = [
+            {
+                "agenda_item_id": key,
+                "left_priority": left_map[key].get("priority_score"),
+                "right_priority": right_map[key].get("priority_score"),
+            }
+            for key in sorted(shared)
+            if left_map[key].get("priority_score") != right_map[key].get("priority_score")
+        ][:20]
+        action_changes = [
+            {
+                "agenda_item_id": key,
+                "left_action": left_map[key].get("recommended_next_action"),
+                "right_action": right_map[key].get("recommended_next_action"),
+            }
+            for key in sorted(shared)
+            if left_map[key].get("recommended_next_action") != right_map[key].get("recommended_next_action")
+        ][:20]
+        return {
+            "left_count": len(left_items),
+            "right_count": len(right_items),
+            "resolved_items": sorted(set(left_map) - set(right_map))[:20],
+            "new_items": sorted(set(right_map) - set(left_map))[:20],
+            "priority_changes": priority_changes,
+            "action_changes": action_changes,
+        }
+    if artifact == "agenda_priority_scores":
+        return {
+            "left_count": len(left_payload.get("scores", [])),
+            "right_count": len(right_payload.get("scores", [])),
+            "formula_version": {
+                "left": left_payload.get("formula_version"),
+                "right": right_payload.get("formula_version"),
+            },
+        }
+    if artifact == "persistent_carryover_items":
+        left_items = left_payload.get("items", [])
+        right_items = right_payload.get("items", [])
+        return {
+            "left_count": len(left_items),
+            "right_count": len(right_items),
+            "left_categories": sorted({row.get("category") for row in left_items if isinstance(row, dict)}),
+            "right_categories": sorted({row.get("category") for row in right_items if isinstance(row, dict)}),
+        }
+    if artifact == "top_priority_action_queue":
+        return {
+            "left_queue": left_payload.get("queue", []),
+            "right_queue": right_payload.get("queue", []),
+        }
+    if artifact == "program_summary":
+        return {
+            "left_unresolved": left_payload.get("what_remains_unresolved"),
+            "right_unresolved": right_payload.get("what_remains_unresolved"),
+            "left_top": left_payload.get("what_matters_most_next", []),
+            "right_top": right_payload.get("what_matters_most_next", []),
+            "left_deferred": left_payload.get("should_be_deferred", []),
+            "right_deferred": right_payload.get("should_be_deferred", []),
         }
     if artifact == "run_summary":
         return {
