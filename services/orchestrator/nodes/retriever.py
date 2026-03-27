@@ -107,6 +107,12 @@ def run(state: RunState, retrieval_client, graph_client, tracer=None) -> RunStat
                     "retrieval_client_mode": getattr(retrieval_client, "mode", "unknown"),
                     "retrieval_backend": getattr(retrieval_client, "backend", "unknown"),
                 },
+                "adaptive_provenance": {
+                    "stage": "initial",
+                    "gap_id": None,
+                    "hypothesis_id": None,
+                    "claim_id": None,
+                },
             }
         )
 

@@ -37,7 +37,18 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     assert run_id
 
     artifact_paths = payload["artifact_paths"]
-    required = {"hypotheses", "evidence_package", "synthesis", "critique", "final_result", "run_summary"}
+    required = {
+        "hypotheses",
+        "evidence_package",
+        "synthesis",
+        "critique",
+        "evidence_gap_records",
+        "followup_retrieval_results",
+        "challenger_retrieval_results",
+        "readjudication_deltas",
+        "final_result",
+        "run_summary",
+    }
     assert required.issubset(set(artifact_paths.keys()))
 
     for path in artifact_paths.values():
@@ -54,3 +65,4 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     final_result = json.loads(Path(artifact_paths["final_result"]).read_text(encoding="utf-8"))
     assert isinstance(final_result.get("selected_claim_ledger"), list)
     assert final_result.get("epistemic_scorecard", {}).get("selected_claim_verdicts") is not None
+    assert isinstance(final_result.get("adaptive_reasoning_summary"), dict)

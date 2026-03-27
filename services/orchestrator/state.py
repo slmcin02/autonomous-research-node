@@ -47,6 +47,11 @@ class RunState(ModelMixin):
     hypotheses: list[dict[str, Any]] = list_field()
     selected_hypothesis_id: str | None = None
     hypothesis_ranking: list[dict[str, Any]] = list_field()
+    evidence_gap_records: list[dict[str, Any]] = list_field()
+    followup_retrieval_results: list[dict[str, Any]] = list_field()
+    challenger_retrieval_results: list[dict[str, Any]] = list_field()
+    readjudication_deltas: list[dict[str, Any]] = list_field()
+    adaptive_reasoning_summary: dict[str, Any] = dict_field()
 
 
 @dataclass

@@ -1,0 +1,199 @@
+from __future__ import annotations
+
+from services.orchestrator.nodes import adaptive_reasoner, analyst, critic, planner, retriever, reviser
+from services.orchestrator.research_artifacts import compare_runs_payload, validate_or_raise
+from services.orchestrator.state import EvidencePacket, RunState
+
+
+class _Tracer:
+    def trace(self, *_args, **_kwargs):
+        return None
+
+
+class _RetrievalClient:
+    mode = "fallback"
+    backend = "inmemory"
+    retrieval_modes = {"vector": "fallback", "lexical": "fallback"}
+
+    def query(self, query: str, limit: int = 5):
+        del limit
+        query_lower = query.lower()
+        if "contrary evidence" in query_lower:
+            scores = [0.61, 0.45]
+            title_prefix = "Contradicting"
+        elif "independent evidence" in query_lower:
+            scores = [0.87, 0.73]
+            title_prefix = "Followup"
+        elif "alternative contextual assumptions" in query_lower:
+            scores = [0.16, 0.15, 0.12]
+            title_prefix = "Alt"
+        elif "mediating mechanisms" in query_lower:
+            scores = [0.38, 0.34, 0.31]
+            title_prefix = "Mech"
+        else:
+            scores = [0.81, 0.72, 0.66]
+            title_prefix = "Seed"
+        packets = []
+        for idx, score in enumerate(scores, start=1):
+            packets.append(
+                EvidencePacket(
+                    evidence_id=f"ev_{abs(hash(query)) % 10000}_{idx}",
+                    source_type="doc",
+                    source_id=f"doc_{idx}",
+                    title=f"{title_prefix} Doc {idx}",
+                    locator={"chunk": idx},
+                    text=f"{title_prefix} evidence {idx} for {query}",
+                    score=score,
+                    retrieval_mode="fallback",
+                    timestamp_ingested="2026-03-27T00:00:00+00:00",
+                )
+            )
+        return packets
+
+
+class _GraphClient:
+    mode = "fallback"
+    backend = "networkx"
+
+    def add_edge(self, *_args, **_kwargs):
+        return None
+
+    def search_related(self, _run_id: str):
+        return []
+
+
+def _state() -> RunState:
+    state = RunState(run_id="run_wave2e", user_query="What is the causal impact of treatment on outcomes?")
+    state.run_metadata = {"artifact_schema_version": "2026-03-research-quality-v3-epistemic"}
+    return state
+
+
+def _run_pre_adaptive() -> RunState:
+    state = planner.run(_state(), memory={"notes": []}, tracer=_Tracer())
+    state = retriever.run(state, _RetrievalClient(), _GraphClient(), tracer=_Tracer())
+    state = analyst.run(state)
+    state = critic.run(state)
+    state = reviser.run(state)
+    return state
+
+
+def _force_gap(state: RunState) -> RunState:
+    state.hypotheses[0]["claim_ledger"][0]["verdict"] = "unresolved"
+    state.hypotheses[0]["claim_ledger"][0]["coverage_score"] = 0.2
+    state.hypotheses[0]["claim_ledger"][0]["support_evidence_ids"] = []
+    state.hypotheses[0]["claim_ledger"][0]["contradicting_evidence_ids"] = []
+    return state
+
+
+def test_evidence_gap_detection_and_targeted_retrieval_outputs() -> None:
+    state = _force_gap(_run_pre_adaptive())
+    state = adaptive_reasoner.run(state, _RetrievalClient(), tracer=_Tracer())
+    assert state.evidence_gap_records
+    assert state.followup_retrieval_results
+    assert state.challenger_retrieval_results
+    assert all(row["stage"] == "followup" for row in state.followup_retrieval_results)
+    assert all(row["stage"] == "challenger" for row in state.challenger_retrieval_results)
+    assert any(item.get("adaptive_provenance", {}).get("stage") == "followup" for item in state.evidence_package["evidence"])
+    assert any(item.get("adaptive_provenance", {}).get("stage") == "challenger" for item in state.evidence_package["evidence"])
+
+
+def test_readjudication_deltas_emit_before_after_claim_changes() -> None:
+    state = _force_gap(_run_pre_adaptive())
+    state = adaptive_reasoner.run(state, _RetrievalClient(), tracer=_Tracer())
+    assert isinstance(state.readjudication_deltas, list)
+    assert state.readjudication_deltas
+    first = state.readjudication_deltas[0]
+    assert "before_adjudication" in first
+    assert "after_adjudication" in first
+    assert "claim_deltas" in first
+    assert isinstance(state.adaptive_reasoning_summary, dict)
+    assert "claims_changed_after_followup" in state.adaptive_reasoning_summary
+
+
+def test_adaptive_artifact_contract_and_compare_highlights() -> None:
+    state = _force_gap(_run_pre_adaptive())
+    state = adaptive_reasoner.run(state, _RetrievalClient(), tracer=_Tracer())
+    payload = {
+        "hypotheses": {
+            "run_id": state.run_id,
+            "artifact_schema_version": state.run_metadata["artifact_schema_version"],
+            "hypotheses": state.hypotheses,
+            "ranking": [{"hypothesis_id": h["hypothesis_id"], "rank": idx + 1} for idx, h in enumerate(state.hypotheses)],
+            "selected_hypothesis_id": state.hypotheses[0]["hypothesis_id"],
+        },
+        "evidence_package": state.evidence_package,
+        "synthesis": state.synthesis_output,
+        "critique": state.critique_output,
+        "evidence_gap_records": {"run_id": state.run_id, "records": state.evidence_gap_records},
+        "followup_retrieval_results": {"run_id": state.run_id, "results": state.followup_retrieval_results},
+        "challenger_retrieval_results": {"run_id": state.run_id, "results": state.challenger_retrieval_results},
+        "readjudication_deltas": {"run_id": state.run_id, "deltas": state.readjudication_deltas},
+        "final_result": {
+            "run_id": state.run_id,
+            "claims": [],
+            "run_metadata": state.run_metadata,
+            "selected_hypothesis_id": state.hypotheses[0]["hypothesis_id"],
+            "selected_claim_ledger": state.hypotheses[0].get("claim_ledger", []),
+            "epistemic_scorecard": {
+                "selected_hypothesis_id": state.hypotheses[0]["hypothesis_id"],
+                "selected_claim_verdicts": [],
+                "total_supported_claims": 0,
+                "total_mixed_claims": 0,
+                "total_unresolved_claims": 0,
+                "total_unsupported_claims": 0,
+                "strongest_supporting_evidence_ids": [],
+                "strongest_contradicting_evidence_ids": [],
+                "final_confidence_rationale": "test",
+            },
+            "hypothesis_ranking": [],
+            "revision_quality_signals": [],
+            "artifact_schema_versions": {k: "2026-03-research-quality-v3-epistemic" for k in (
+                "hypotheses",
+                "evidence_package",
+                "synthesis",
+                "critique",
+                "evidence_gap_records",
+                "followup_retrieval_results",
+                "challenger_retrieval_results",
+                "readjudication_deltas",
+                "final_result",
+                "run_summary",
+            )},
+            "adaptive_reasoning_summary": state.adaptive_reasoning_summary,
+        },
+        "run_summary": {
+            "run_id": state.run_id,
+            "artifact_paths": {k: k for k in (
+                "hypotheses",
+                "evidence_package",
+                "synthesis",
+                "critique",
+                "evidence_gap_records",
+                "followup_retrieval_results",
+                "challenger_retrieval_results",
+                "readjudication_deltas",
+                "final_result",
+                "run_summary",
+            )},
+            "run_metadata": state.run_metadata,
+            "generated_at_utc": "2026-03-27T00:00:00+00:00",
+            "epistemic_scorecard": {
+                "selected_hypothesis_id": state.hypotheses[0]["hypothesis_id"],
+                "selected_claim_verdicts": [],
+                "total_supported_claims": 0,
+                "total_mixed_claims": 0,
+                "total_unresolved_claims": 0,
+                "total_unsupported_claims": 0,
+                "strongest_supporting_evidence_ids": [],
+                "strongest_contradicting_evidence_ids": [],
+                "final_confidence_rationale": "test",
+            },
+            "adaptive_reasoning_summary": state.adaptive_reasoning_summary,
+        },
+    }
+    validate_or_raise(payload)
+
+    right = {**payload}
+    right["evidence_gap_records"] = {"run_id": state.run_id, "records": payload["evidence_gap_records"]["records"][:1]}
+    report = compare_runs_payload(payload, right)
+    assert "evidence_gap_records" in report["changed_artifacts"]

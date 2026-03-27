@@ -6,6 +6,7 @@
 	research-fallback inspect-research research-e2e \
 	research-hypothesis-fallback inspect-ranked-hypotheses validate-hypothesis-artifacts \
 	research-revision-fallback inspect-revision-outputs validate-revision-artifacts \
+	research-adaptive-fallback inspect-evidence-gaps inspect-readjudication-deltas validate-adaptive-artifacts \
 	validate-run-artifacts validate-epistemic-artifacts compare-runs compare-epistemic-runs \
 	inspect-claim-ledger \
 	eval-fast eval-full eval-regression eval-summary \
@@ -114,6 +115,9 @@ research-hypothesis-fallback:
 research-revision-fallback:
 	python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id revision-wave
 
+research-adaptive-fallback:
+	python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id adaptive-wave
+
 inspect-research:
 	python scripts/inspect_research_run.py --run-id $${RUN_ID:?set RUN_ID=<run_id>}
 
@@ -126,8 +130,17 @@ validate-hypothesis-artifacts:
 inspect-revision-outputs:
 	python scripts/inspect_revision_outputs.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
+inspect-evidence-gaps:
+	python scripts/inspect_evidence_gaps.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-readjudication-deltas:
+	python scripts/inspect_readjudication_deltas.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
 validate-revision-artifacts:
 	python scripts/validate_run_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-adaptive-artifacts:
+	python scripts/validate_adaptive_reasoning_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
 validate-run-artifacts:
 	python scripts/validate_run_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
