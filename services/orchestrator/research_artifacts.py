@@ -18,6 +18,10 @@ EXPECTED_ARTIFACTS = (
     "followup_retrieval_results",
     "challenger_retrieval_results",
     "readjudication_deltas",
+    "cross_run_memory_snapshot",
+    "reused_prior_run_items",
+    "carryover_unresolved_items",
+    "cross_run_delta_summary",
     "final_result",
     "run_summary",
 )
@@ -384,6 +388,94 @@ def validate_run_summary(payload: dict[str, Any]) -> list[str]:
     return errors
 
 
+
+
+def validate_cross_run_memory_snapshot(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("selected_hypothesis"), dict):
+        errors.append("selected_hypothesis must be a dict")
+    if not isinstance(payload.get("hypothesis_ranking"), list):
+        errors.append("hypothesis_ranking must be a list")
+    if not isinstance(payload.get("claim_ledger"), list):
+        errors.append("claim_ledger must be a list")
+    if not isinstance(payload.get("unresolved_claims"), list):
+        errors.append("unresolved_claims must be a list")
+    if not isinstance(payload.get("evidence_gaps"), list):
+        errors.append("evidence_gaps must be a list")
+    if not isinstance(payload.get("useful_followup_queries"), list):
+        errors.append("useful_followup_queries must be a list")
+    if not isinstance(payload.get("challenger_queries"), list):
+        errors.append("challenger_queries must be a list")
+    if not isinstance(payload.get("stop_reasons"), list):
+        errors.append("stop_reasons must be a list")
+    if not isinstance(payload.get("convergence_summary"), dict):
+        errors.append("convergence_summary must be a dict")
+    return errors
+
+
+def validate_reused_prior_run_items(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    for key in (
+        "source_run_ids",
+        "seed_hypotheses",
+        "watchlist_unresolved_claims",
+        "seed_evidence_gaps",
+        "proposed_followup_queries",
+        "proposed_challenger_queries",
+    ):
+        if not isinstance(payload.get(key), list):
+            errors.append(f"{key} must be a list")
+    return errors
+
+
+def validate_carryover_unresolved_items(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    items = payload.get("items")
+    if not isinstance(items, list):
+        errors.append("items must be a list")
+        return errors
+    valid_status = {"pending_resolution", "remained_unresolved", "partially_improved", "resolved"}
+    for idx, row in enumerate(items):
+        if not isinstance(row, dict):
+            errors.append(f"items[{idx}] must be an object")
+            continue
+        if row.get("carryover_status") not in valid_status:
+            errors.append(f"items[{idx}].carryover_status must be one of {sorted(valid_status)}")
+        if "lineage" in row and not isinstance(row.get("lineage"), dict):
+            errors.append(f"items[{idx}].lineage must be a dict when present")
+    return errors
+
+
+def validate_cross_run_delta_summary(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    required = (
+        "source_run_ids",
+        "reused_hypotheses_count",
+        "reused_unresolved_claims_count",
+        "reused_followup_query_count",
+        "prior_vs_current_verdicts",
+        "confidence_changes",
+        "stop_reason_diff",
+    )
+    for key in required:
+        if key not in payload:
+            errors.append(f"missing {key}")
+    if not isinstance(payload.get("source_run_ids", []), list):
+        errors.append("source_run_ids must be a list")
+    if not isinstance(payload.get("prior_vs_current_verdicts", {}), dict):
+        errors.append("prior_vs_current_verdicts must be a dict")
+    if not isinstance(payload.get("confidence_changes", []), list):
+        errors.append("confidence_changes must be a list")
+    return errors
+
 def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     validators = {
         "hypotheses": validate_hypotheses,
@@ -394,6 +486,10 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "followup_retrieval_results": validate_followup_retrieval_results,
         "challenger_retrieval_results": validate_challenger_retrieval_results,
         "readjudication_deltas": validate_readjudication_deltas,
+        "cross_run_memory_snapshot": validate_cross_run_memory_snapshot,
+        "reused_prior_run_items": validate_reused_prior_run_items,
+        "carryover_unresolved_items": validate_carryover_unresolved_items,
+        "cross_run_delta_summary": validate_cross_run_delta_summary,
         "final_result": validate_final_result,
         "run_summary": validate_run_summary,
     }
@@ -562,6 +658,39 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                         message=f"evidence[{idx}] adaptive provenance references unknown claim_id",
                     )
                 )
+
+    prior_sources = set(available["reused_prior_run_items"].get("source_run_ids", []))
+    delta_sources = set(available["cross_run_delta_summary"].get("source_run_ids", []))
+    if prior_sources != delta_sources:
+        errors.append(
+            ValidationErrorDetail(
+                artifact="bundle",
+                message="source run IDs mismatch between reused_prior_run_items and cross_run_delta_summary",
+            )
+        )
+
+    ranked_hyp_ids = {row.get("hypothesis_id") for row in available["hypotheses"].get("ranking", []) if row.get("hypothesis_id")}
+    for idx, row in enumerate(available["reused_prior_run_items"].get("seed_hypotheses", [])):
+        mapped = row.get("mapped_current_hypothesis_id")
+        if mapped and mapped not in ranked_hyp_ids:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="reused_prior_run_items",
+                    message=f"seed_hypotheses[{idx}] mapped_current_hypothesis_id not in current ranking",
+                )
+            )
+
+    current_claim_ids = {row.get("claim_id") for row in available["final_result"].get("selected_claim_ledger", []) if row.get("claim_id")}
+    for idx, row in enumerate(available["carryover_unresolved_items"].get("items", [])):
+        lineage = row.get("lineage", {}) if isinstance(row.get("lineage"), dict) else {}
+        mapped_claim_id = lineage.get("current_claim_id") or row.get("mapped_current_claim_id")
+        if mapped_claim_id and mapped_claim_id not in current_claim_ids:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="carryover_unresolved_items",
+                    message=f"items[{idx}] maps to unknown current claim id",
+                )
+            )
     for idx, row in enumerate(available["readjudication_deltas"].get("deltas", [])):
         if row.get("hypothesis_id") not in valid_hypothesis_ids:
             errors.append(
@@ -684,6 +813,43 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
                 "left": left_payload.get("adaptive_reasoning_summary", {}),
                 "right": right_payload.get("adaptive_reasoning_summary", {}),
             },
+        }
+
+    if artifact == "cross_run_memory_snapshot":
+        return {
+            "left_source_query": left_payload.get("query"),
+            "right_source_query": right_payload.get("query"),
+            "left_unresolved_claims": len(left_payload.get("unresolved_claims", [])),
+            "right_unresolved_claims": len(right_payload.get("unresolved_claims", [])),
+            "left_stop_reasons": left_payload.get("stop_reasons", []),
+            "right_stop_reasons": right_payload.get("stop_reasons", []),
+        }
+    if artifact == "reused_prior_run_items":
+        return {
+            "left_source_runs": left_payload.get("source_run_ids", []),
+            "right_source_runs": right_payload.get("source_run_ids", []),
+            "left_seed_hypotheses": len(left_payload.get("seed_hypotheses", [])),
+            "right_seed_hypotheses": len(right_payload.get("seed_hypotheses", [])),
+            "left_watchlist": len(left_payload.get("watchlist_unresolved_claims", [])),
+            "right_watchlist": len(right_payload.get("watchlist_unresolved_claims", [])),
+        }
+    if artifact == "carryover_unresolved_items":
+        left_items = left_payload.get("items", [])
+        right_items = right_payload.get("items", [])
+        return {
+            "left_count": len(left_items),
+            "right_count": len(right_items),
+            "left_resolved": len([row for row in left_items if row.get("carryover_status") == "resolved"]),
+            "right_resolved": len([row for row in right_items if row.get("carryover_status") == "resolved"]),
+        }
+    if artifact == "cross_run_delta_summary":
+        return {
+            "left_reused_hypotheses_count": left_payload.get("reused_hypotheses_count"),
+            "right_reused_hypotheses_count": right_payload.get("reused_hypotheses_count"),
+            "left_selected_hypothesis": left_payload.get("current_selected_hypothesis_id"),
+            "right_selected_hypothesis": right_payload.get("current_selected_hypothesis_id"),
+            "left_stop_reason_diff": left_payload.get("stop_reason_diff", {}),
+            "right_stop_reason_diff": right_payload.get("stop_reason_diff", {}),
         }
     if artifact == "run_summary":
         return {

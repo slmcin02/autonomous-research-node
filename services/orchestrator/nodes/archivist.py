@@ -3,6 +3,11 @@ from pathlib import Path
 
 from services.orchestrator.adjudication import build_epistemic_scorecard
 from services.orchestrator.artifacts import write_run_artifact
+from services.orchestrator.cross_run_memory import (
+    build_cross_run_delta_summary,
+    build_cross_run_memory_snapshot,
+    map_carryover_unresolved_items,
+)
 from services.orchestrator.research_artifacts import artifact_versions, validate_or_raise
 from services.orchestrator.state import ClaimRecord, RunState
 from services.storage.provenance import now_iso, stable_id
@@ -44,6 +49,10 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "followup_retrieval_results": f"{artifacts_dir}/runs/{state.run_id}/followup_retrieval_results.json",
         "challenger_retrieval_results": f"{artifacts_dir}/runs/{state.run_id}/challenger_retrieval_results.json",
         "readjudication_deltas": f"{artifacts_dir}/runs/{state.run_id}/readjudication_deltas.json",
+        "cross_run_memory_snapshot": f"{artifacts_dir}/runs/{state.run_id}/cross_run_memory_snapshot.json",
+        "reused_prior_run_items": f"{artifacts_dir}/runs/{state.run_id}/reused_prior_run_items.json",
+        "carryover_unresolved_items": f"{artifacts_dir}/runs/{state.run_id}/carryover_unresolved_items.json",
+        "cross_run_delta_summary": f"{artifacts_dir}/runs/{state.run_id}/cross_run_delta_summary.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
     }
@@ -56,6 +65,25 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "selected_hypothesis_id": state.selected_hypothesis_id,
         "run_metadata": state.run_metadata,
     }
+    carryover_items = map_carryover_unresolved_items(
+        prior_items=state.reused_prior_run_items or {},
+        selected_claim_ledger=selected_claim_ledger,
+        current_evidence_gaps=state.evidence_gap_records,
+    )
+    state.carryover_unresolved_items = carryover_items
+
+    cross_run_delta_summary = build_cross_run_delta_summary(
+        run_id=state.run_id,
+        reused_items=state.reused_prior_run_items or {},
+        carryover_items=carryover_items,
+        prior_snapshots=state.prior_run_memory_snapshots or [],
+        selected_hypothesis_id=state.selected_hypothesis_id,
+        selected_claim_ledger=selected_claim_ledger,
+        current_stop_reasons=list(state.adaptive_reasoning_summary.get("stop_rules_fired", [])),
+        current_ranking=state.hypothesis_ranking,
+    )
+    state.cross_run_delta_summary = cross_run_delta_summary
+
     final_result = {
         "run_id": state.run_id,
         "archive_id": archive_id,
@@ -78,6 +106,10 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "challenger_retrieval_results": state.challenger_retrieval_results,
         "readjudication_deltas": state.readjudication_deltas,
         "adaptive_reasoning_summary": state.adaptive_reasoning_summary,
+        "prior_run_memory_snapshots": state.prior_run_memory_snapshots,
+        "reused_prior_run_items": state.reused_prior_run_items,
+        "carryover_unresolved_items": carryover_items,
+        "cross_run_delta_summary": cross_run_delta_summary,
         "node_progress": [*state.node_progress, "archivist"],
     }
 
@@ -95,6 +127,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "selected_hypothesis_id": state.selected_hypothesis_id,
         "epistemic_scorecard": epistemic_scorecard,
         "adaptive_reasoning_summary": state.adaptive_reasoning_summary,
+        "cross_run_delta_summary": cross_run_delta_summary,
     }
     validate_or_raise(
         {
@@ -122,6 +155,22 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
                 "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
                 "deltas": state.readjudication_deltas,
             },
+            "cross_run_memory_snapshot": build_cross_run_memory_snapshot(
+                run_id=state.run_id,
+                hypotheses=hypotheses_artifact,
+                final_result=final_result,
+            ),
+            "reused_prior_run_items": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                **(state.reused_prior_run_items or {}),
+            },
+            "carryover_unresolved_items": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "items": carryover_items,
+            },
+            "cross_run_delta_summary": cross_run_delta_summary,
             "final_result": final_result,
             "run_summary": summary,
         }
@@ -172,6 +221,43 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
             "deltas": state.readjudication_deltas,
         },
+    )
+    cross_snapshot = build_cross_run_memory_snapshot(
+        run_id=state.run_id,
+        hypotheses=hypotheses_artifact,
+        final_result=final_result,
+    )
+    state.artifact_paths["cross_run_memory_snapshot"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "cross_run_memory_snapshot",
+        cross_snapshot,
+    )
+    state.artifact_paths["reused_prior_run_items"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "reused_prior_run_items",
+        {
+            "run_id": state.run_id,
+            "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+            **(state.reused_prior_run_items or {}),
+        },
+    )
+    state.artifact_paths["carryover_unresolved_items"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "carryover_unresolved_items",
+        {
+            "run_id": state.run_id,
+            "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+            "items": carryover_items,
+        },
+    )
+    state.artifact_paths["cross_run_delta_summary"] = write_run_artifact(
+        artifacts_dir,
+        state.run_id,
+        "cross_run_delta_summary",
+        cross_run_delta_summary,
     )
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
     summary["artifact_paths"] = {**state.artifact_paths, "run_summary": expected_artifact_paths["run_summary"]}

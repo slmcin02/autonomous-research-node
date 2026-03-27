@@ -8,7 +8,7 @@
 	research-revision-fallback inspect-revision-outputs validate-revision-artifacts \
 	research-adaptive-fallback inspect-evidence-gaps inspect-readjudication-deltas validate-adaptive-artifacts \
 	validate-run-artifacts validate-epistemic-artifacts compare-runs compare-epistemic-runs \
-	inspect-claim-ledger \
+	inspect-claim-ledger inspect-cross-run-memory generate-cross-run-memory-snapshot validate-cross-run-artifacts \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
@@ -169,3 +169,13 @@ validate-epistemic-eval-artifacts:
 
 compare-epistemic-eval-runs:
 	python scripts/compare_epistemic_runs.py --left-bundle $${LEFT_BUNDLE:?set LEFT_BUNDLE=<bundle.json>} --right-bundle $${RIGHT_BUNDLE:?set RIGHT_BUNDLE=<bundle.json>}
+
+
+generate-cross-run-memory-snapshot:
+	python scripts/generate_cross_run_memory_snapshot.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-cross-run-memory:
+	python scripts/inspect_cross_run_memory.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-cross-run-artifacts:
+	python scripts/validate_run_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

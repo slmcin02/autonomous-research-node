@@ -46,6 +46,10 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
         "followup_retrieval_results",
         "challenger_retrieval_results",
         "readjudication_deltas",
+        "cross_run_memory_snapshot",
+        "reused_prior_run_items",
+        "carryover_unresolved_items",
+        "cross_run_delta_summary",
         "final_result",
         "run_summary",
     }
@@ -63,6 +67,12 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     assert run_summary.get("epistemic_scorecard", {}).get("selected_hypothesis_id")
 
     final_result = json.loads(Path(artifact_paths["final_result"]).read_text(encoding="utf-8"))
+    carryover = json.loads(Path(artifact_paths["carryover_unresolved_items"]).read_text(encoding="utf-8"))
+    delta = json.loads(Path(artifact_paths["cross_run_delta_summary"]).read_text(encoding="utf-8"))
     assert isinstance(final_result.get("selected_claim_ledger"), list)
     assert final_result.get("epistemic_scorecard", {}).get("selected_claim_verdicts") is not None
     assert isinstance(final_result.get("adaptive_reasoning_summary"), dict)
+    assert isinstance(carryover.get("items"), list)
+    assert "reused_hypotheses_count" in delta
+
+

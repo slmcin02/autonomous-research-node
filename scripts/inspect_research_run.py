@@ -34,6 +34,7 @@ def main() -> int:
         "artifact_paths": summary.get("artifact_paths"),
         "revision_stage_enabled": "reviser" in summary.get("node_progress", []),
         "epistemic_scorecard": summary.get("epistemic_scorecard", {}),
+        "cross_run_delta_summary": summary.get("cross_run_delta_summary", {}),
     }
     print(json.dumps(inspect_payload, indent=2))
     return 0
