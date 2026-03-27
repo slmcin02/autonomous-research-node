@@ -42,7 +42,7 @@ def run(state: RunState) -> RunState:
                 claim_id=stable_id("cl", f"{state.run_id}:{winner['hypothesis_id']}"),
                 text=winner["statement"],
                 status=winner.get("status", "candidate"),
-                confidence=float(winner.get("confidence", 0.0)),
+                confidence=float(winner.get("final_confidence", winner.get("confidence", 0.0))),
                 evidence_ids=list(winner.get("evidence_ids", [])),
             )
         ]
