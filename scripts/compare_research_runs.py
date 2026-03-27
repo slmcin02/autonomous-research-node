@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
+from services.orchestrator.mode_parity import mode_quality_delta
 from services.orchestrator.research_artifacts import compare_runs_payload, load_run_artifacts
 
 
@@ -20,7 +21,16 @@ def main() -> int:
     left = load_run_artifacts(args.artifacts_dir, args.left_run_id)
     right = load_run_artifacts(args.artifacts_dir, args.right_run_id)
     report = compare_runs_payload(left, right)
-    payload = {"left_run_id": args.left_run_id, "right_run_id": args.right_run_id, **report}
+    payload = {
+        "left_run_id": args.left_run_id,
+        "right_run_id": args.right_run_id,
+        **report,
+        "mode_quality_delta": mode_quality_delta(left, right),
+        "left_readiness": left.get("real_mode_readiness_report", {}).get("readiness", "unknown"),
+        "right_readiness": right.get("real_mode_readiness_report", {}).get("readiness", "unknown"),
+        "left_parity_status": left.get("structural_parity_report", {}).get("status", "unknown"),
+        "right_parity_status": right.get("structural_parity_report", {}).get("status", "unknown"),
+    }
     print(json.dumps(payload, indent=2))
     return 0
 

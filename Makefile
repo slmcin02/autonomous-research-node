@@ -8,6 +8,7 @@
 	research-revision-fallback inspect-revision-outputs validate-revision-artifacts \
 	research-adaptive-fallback inspect-evidence-gaps inspect-readjudication-deltas validate-adaptive-artifacts \
 	validate-run-artifacts validate-epistemic-artifacts compare-runs compare-epistemic-runs \
+	generate-mode-capability-manifest validate-adapter-contracts validate-structural-parity inspect-real-mode-readiness compare-modes \
 	inspect-claim-ledger inspect-cross-run-memory generate-cross-run-memory-snapshot validate-cross-run-artifacts \
 	generate-research-agenda inspect-research-agenda inspect-top-action-queue validate-agenda-artifacts compare-agenda-runs \
 	eval-fast eval-full eval-regression eval-summary \
@@ -148,6 +149,21 @@ validate-run-artifacts:
 
 compare-runs:
 	python scripts/compare_research_runs.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+generate-mode-capability-manifest:
+	python scripts/mode_tools.py manifest --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-adapter-contracts:
+	python scripts/mode_tools.py contracts --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-structural-parity:
+	python scripts/mode_tools.py parity --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-real-mode-readiness:
+	python scripts/mode_tools.py readiness --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-modes:
+	python scripts/mode_tools.py compare --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
 research-e2e:
 	pytest -q tests/e2e/test_research_cycle_fallback.py

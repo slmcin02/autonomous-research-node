@@ -28,6 +28,11 @@ EXPECTED_ARTIFACTS = (
     "program_summary",
     "persistent_carryover_items",
     "top_priority_action_queue",
+    "mode_capability_manifest",
+    "adapter_contract_results",
+    "structural_parity_report",
+    "mode_quality_delta_report",
+    "real_mode_readiness_report",
     "final_result",
     "run_summary",
 )
@@ -607,6 +612,67 @@ def validate_top_priority_action_queue(payload: dict[str, Any]) -> list[str]:
             errors.append(f"queue[{idx}] missing agenda_item_id")
     return errors
 
+
+def validate_mode_capability_manifest(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if payload.get("mode_label") not in {"fallback", "mixed", "real", "unknown"}:
+        errors.append("mode_label must be fallback/mixed/real/unknown")
+    if not isinstance(payload.get("plane_modes"), dict):
+        errors.append("plane_modes must be a dict")
+    if not isinstance(payload.get("capabilities"), dict):
+        errors.append("capabilities must be a dict")
+    return errors
+
+
+def validate_adapter_contract_results(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("overall_ok"), bool):
+        errors.append("overall_ok must be a bool")
+    if not isinstance(payload.get("results"), list):
+        errors.append("results must be a list")
+    return errors
+
+
+def validate_structural_parity_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if payload.get("status") not in {"ok", "failed"}:
+        errors.append("status must be ok or failed")
+    if not isinstance(payload.get("required_artifacts"), list):
+        errors.append("required_artifacts must be a list")
+    if not isinstance(payload.get("missing_artifacts"), list):
+        errors.append("missing_artifacts must be a list")
+    return errors
+
+
+def validate_mode_quality_delta_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if payload.get("mode_label") not in {"fallback", "mixed", "real", "unknown"}:
+        errors.append("mode_label must be fallback/mixed/real/unknown")
+    if not isinstance(payload.get("deltas"), list):
+        errors.append("deltas must be a list")
+    return errors
+
+
+def validate_real_mode_readiness_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if payload.get("readiness") not in {"fallback_only", "mixed_ready", "real_ready", "real_partially_blocked"}:
+        errors.append("readiness must be fallback_only/mixed_ready/real_ready/real_partially_blocked")
+    if not isinstance(payload.get("blockers"), list):
+        errors.append("blockers must be a list")
+    if not isinstance(payload.get("checks"), dict):
+        errors.append("checks must be a dict")
+    return errors
+
 def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     validators = {
         "hypotheses": validate_hypotheses,
@@ -627,6 +693,11 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "program_summary": validate_program_summary,
         "persistent_carryover_items": validate_persistent_carryover_items,
         "top_priority_action_queue": validate_top_priority_action_queue,
+        "mode_capability_manifest": validate_mode_capability_manifest,
+        "adapter_contract_results": validate_adapter_contract_results,
+        "structural_parity_report": validate_structural_parity_report,
+        "mode_quality_delta_report": validate_mode_quality_delta_report,
+        "real_mode_readiness_report": validate_real_mode_readiness_report,
         "final_result": validate_final_result,
         "run_summary": validate_run_summary,
     }
@@ -659,6 +730,24 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
     expected_versions = set(summary_versions.values()) if isinstance(summary_versions, dict) else set()
     if schema_versions and expected_versions and schema_versions != expected_versions:
         errors.append(ValidationErrorDetail(artifact="bundle", message="artifact schema version mismatch"))
+
+    mode_manifest = available.get("mode_capability_manifest", {})
+    readiness = available.get("real_mode_readiness_report", {})
+    if mode_manifest.get("run_id") and readiness.get("run_id") and mode_manifest.get("run_id") != readiness.get("run_id"):
+        errors.append(ValidationErrorDetail(artifact="bundle", message="mode artifacts run_id mismatch"))
+    if mode_manifest.get("mode_label") == "real" and readiness.get("readiness") not in {
+        "real_ready",
+        "mixed_ready",
+        "real_partially_blocked",
+    }:
+        errors.append(ValidationErrorDetail(artifact="real_mode_readiness_report", message="real mode label must not report fallback_only"))
+    if mode_manifest.get("mode_label") == "fallback" and readiness.get("readiness") == "real_ready":
+        errors.append(
+            ValidationErrorDetail(
+                artifact="real_mode_readiness_report",
+                message="fallback mode label must not report real_ready",
+            )
+        )
 
     evidence_ids = {
         entry.get("evidence_id") for entry in available["evidence_package"].get("evidence", []) if entry.get("evidence_id")
@@ -939,6 +1028,22 @@ def load_run_artifacts(artifacts_dir: str, run_id: str) -> dict[str, dict[str, A
         if file.exists():
             artifacts[name] = json.loads(file.read_text(encoding="utf-8"))
     return artifacts
+
+
+def write_mode_quality_delta_report(
+    *,
+    run_id: str,
+    artifact_schema_version: str,
+    mode_label: str,
+    deltas: list[dict[str, Any]],
+) -> dict[str, Any]:
+    return {
+        "run_id": run_id,
+        "artifact_schema_version": artifact_schema_version,
+        "mode_label": mode_label,
+        "deltas": deltas,
+        "comparison_available": bool(deltas),
+    }
 
 
 def compare_runs_payload(left: dict[str, dict[str, Any]], right: dict[str, dict[str, Any]]) -> dict[str, Any]:

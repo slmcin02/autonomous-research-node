@@ -204,6 +204,16 @@ python scripts/compare_research_runs.py --left-run-id <run_id_a> --right-run-id 
 LEFT_BUNDLE=<bundle_a.json> RIGHT_BUNDLE=<bundle_b.json> make compare-epistemic-runs
 ```
 
+Mode-parity and adapter-contract tooling:
+
+```bash
+RUN_ID=<run_id> make generate-mode-capability-manifest
+RUN_ID=<run_id> make validate-adapter-contracts
+RUN_ID=<run_id> make validate-structural-parity
+RUN_ID=<run_id> make inspect-real-mode-readiness
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-modes
+```
+
 Generate / inspect / validate research-program agenda artifacts:
 
 ```bash
