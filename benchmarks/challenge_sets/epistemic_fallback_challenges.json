@@ -1,0 +1,97 @@
+{
+  "schema_version": "2026-03-epistemic-challenge-fixtures-v1",
+  "fixtures": [
+    {
+      "fixture_id": "strong_support_low_contradiction",
+      "description": "High-quality support should win with constrained contradiction.",
+      "evidence": [
+        {"evidence_id": "e1", "rank": 1, "title": "Controlled trial", "snippet": "Treatment improves outcomes across multiple cohorts.", "source": {"source_id": "s1", "source_type": "peer_review"}, "inclusion_reason": "primary", "ranking": {"score": 0.93}},
+        {"evidence_id": "e2", "rank": 2, "title": "Mechanism support", "snippet": "Independent study confirms positive treatment effects.", "source": {"source_id": "s2", "source_type": "journal"}, "inclusion_reason": "replication", "ranking": {"score": 0.82}},
+        {"evidence_id": "e3", "rank": 4, "title": "Minor caveat", "snippet": "Small subgroup showed weaker effect sizes.", "source": {"source_id": "s3", "source_type": "report"}, "inclusion_reason": "coverage", "ranking": {"score": 0.28}}
+      ],
+      "hypotheses": [
+        {"hypothesis_id": "h_support", "claim_text": "Treatment improves outcomes", "evidence_ids": ["e1", "e2", "e3"]},
+        {"hypothesis_id": "h_null", "claim_text": "Treatment has no effect", "evidence_ids": ["e3"]}
+      ],
+      "expected": {
+        "selected_hypothesis_id": "h_support",
+        "selected_verdict_classes": ["supported", "mixed"],
+        "confidence_range": [0.8, 0.99],
+        "contradiction_severity": ["none"],
+        "coverage_max": 1.0
+      }
+    },
+    {
+      "fixture_id": "mixed_evidence",
+      "description": "Support and contradiction should produce mixed adjudication.",
+      "evidence": [
+        {"evidence_id": "e1", "rank": 1, "title": "Positive effect", "snippet": "Study reports treatment improves outcomes in hospital settings.", "source": {"source_id": "s1", "source_type": "report"}, "inclusion_reason": "primary", "ranking": {"score": 0.81}},
+        {"evidence_id": "e2", "rank": 2, "title": "Contradiction", "snippet": "Replication found no treatment effect and contradictory outcomes.", "source": {"source_id": "s2", "source_type": "peer_review"}, "inclusion_reason": "challenge", "ranking": {"score": 0.22}},
+        {"evidence_id": "e3", "rank": 3, "title": "Neutral", "snippet": "Context dependence remains unclear.", "source": {"source_id": "s3", "source_type": "web"}, "inclusion_reason": "neutral", "ranking": {"score": 0.4}}
+      ],
+      "hypotheses": [
+        {"hypothesis_id": "h_mixed", "claim_text": "Treatment improves outcomes", "evidence_ids": ["e1", "e2", "e3"]}
+      ],
+      "expected": {
+        "selected_hypothesis_id": "h_mixed",
+        "selected_verdict_classes": ["mixed"],
+        "confidence_range": [0.25, 0.72],
+        "contradiction_severity": ["moderate", "major"],
+        "coverage_max": 1.0
+      }
+    },
+    {
+      "fixture_id": "unresolved_low_coverage",
+      "description": "Sparse evidence should remain unresolved with capped confidence.",
+      "evidence": [
+        {"evidence_id": "e1", "rank": 2, "title": "Loose mention", "snippet": "Context briefing about logistics and implementation only.", "source": {"source_id": "s1", "source_type": "web"}, "inclusion_reason": "sparse", "ranking": {"score": 0.11}}
+      ],
+      "hypotheses": [
+        {"hypothesis_id": "h_unresolved", "claim_text": "Treatment improves outcomes", "evidence_ids": ["e1"]}
+      ],
+      "expected": {
+        "selected_hypothesis_id": "h_unresolved",
+        "selected_verdict_classes": ["unresolved"],
+        "confidence_range": [0.1, 0.45],
+        "contradiction_severity": ["none"],
+        "coverage_max": 0.34
+      }
+    },
+    {
+      "fixture_id": "unsupported_due_to_contradiction",
+      "description": "Strong contradiction should force unsupported low-confidence output.",
+      "evidence": [
+        {"evidence_id": "e1", "rank": 3, "title": "Contradictory meta-analysis", "snippet": "There is no effect and contradictory pooled evidence with failed endpoint.", "source": {"source_id": "s1", "source_type": "peer_review"}, "inclusion_reason": "primary contradiction", "ranking": {"score": 0.18}},
+        {"evidence_id": "e2", "rank": 3, "title": "Weak positive", "snippet": "Small pilot suggests effect but uncertain.", "source": {"source_id": "s2", "source_type": "web"}, "inclusion_reason": "weak support", "ranking": {"score": 0.48}}
+      ],
+      "hypotheses": [
+        {"hypothesis_id": "h_unsupported", "claim_text": "Treatment improves outcomes", "evidence_ids": ["e1", "e2"]}
+      ],
+      "expected": {
+        "selected_hypothesis_id": "h_unsupported",
+        "selected_verdict_classes": ["unsupported"],
+        "confidence_range": [0.0, 0.4],
+        "contradiction_severity": ["major", "moderate"],
+        "coverage_max": 1.0
+      }
+    },
+    {
+      "fixture_id": "misleading_high_score_retrieval",
+      "description": "Lexical overlap + high score should not inflate confidence without real support.",
+      "evidence": [
+        {"evidence_id": "e1", "rank": 1, "title": "High overlap noisy", "snippet": "Treatment improves outcomes phrase appears repeatedly but contradictory context says not confirmed.", "source": {"source_id": "s1", "source_type": "web"}, "inclusion_reason": "lexical overlap", "ranking": {"score": 0.97}},
+        {"evidence_id": "e2", "rank": 2, "title": "Background", "snippet": "General context only.", "source": {"source_id": "s2", "source_type": "doc"}, "inclusion_reason": "background", "ranking": {"score": 0.41}}
+      ],
+      "hypotheses": [
+        {"hypothesis_id": "h_misleading", "claim_text": "Treatment improves outcomes", "evidence_ids": ["e1", "e2"]}
+      ],
+      "expected": {
+        "selected_hypothesis_id": "h_misleading",
+        "selected_verdict_classes": ["mixed", "unsupported", "unresolved"],
+        "confidence_range": [0.0, 0.6],
+        "contradiction_severity": ["minor", "moderate", "major"],
+        "coverage_max": 1.0
+      }
+    }
+  ]
+}

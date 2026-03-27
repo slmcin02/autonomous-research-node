@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from services.orchestrator.adjudication import adjudicate_claim_ledger, summarize_hypothesis_adjudication
+from services.orchestrator.policies.confidence import apply_confidence_sanity
 from services.orchestrator.state import RunState
 
 
@@ -82,6 +83,15 @@ def run(state: RunState) -> RunState:
         )
         final_contradiction_flag = adjudication["contradiction_severity"] in {"moderate", "major"} or final_contradiction_flag
 
+        confidence_sanity = apply_confidence_sanity(
+            confidence=final_confidence,
+            hypothesis_verdict=adjudication["verdict"],
+            contradiction_severity=adjudication["contradiction_severity"],
+            coverage_score=float(adjudication["coverage_score"]),
+            claim_ledger=claim_ledger,
+        )
+        final_confidence = float(confidence_sanity["adjusted_confidence"])
+
         if adjudication["verdict"] == "supported" and final_support_score >= 0.6 and not final_contradiction_flag:
             final_status = "supported"
         elif adjudication["verdict"] == "unsupported":
@@ -113,6 +123,7 @@ def run(state: RunState) -> RunState:
             "adjudication_verdict": adjudication["verdict"],
             "adjudication_evidence_balance": adjudication["evidence_balance"],
             "adjudication_contradiction_severity": adjudication["contradiction_severity"],
+            "confidence_sanity": confidence_sanity,
         }
 
         hypothesis.update(
