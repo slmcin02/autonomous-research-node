@@ -37,7 +37,7 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     assert run_id
 
     artifact_paths = payload["artifact_paths"]
-    required = {"evidence_package", "synthesis", "critique", "final_result", "run_summary"}
+    required = {"hypotheses", "evidence_package", "synthesis", "critique", "final_result", "run_summary"}
     assert required.issubset(set(artifact_paths.keys()))
 
     for path in artifact_paths.values():
@@ -46,4 +46,6 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     run_summary = json.loads(Path(artifact_paths["run_summary"]).read_text(encoding="utf-8"))
     assert run_summary["run_id"] == run_id
     assert run_summary["evidence_count"] >= 1
+    assert run_summary["hypothesis_count"] >= 1
+    assert run_summary["selected_hypothesis_id"]
     assert "archivist" in run_summary["node_progress"]

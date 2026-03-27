@@ -9,6 +9,7 @@ def run(state: RunState) -> RunState:
     missing_evidence: list[str] = []
     low_confidence_claims: list[str] = []
     contradictions: list[str] = []
+    per_hypothesis_critique: list[dict] = []
     for claim in state.candidate_claims:
         claim_checks = {
             "claim_id": claim.claim_id,
@@ -36,6 +37,34 @@ def run(state: RunState) -> RunState:
         claim_checks["final_confidence"] = claim.confidence
         checks.append(claim_checks)
 
+    for hypothesis in state.hypotheses:
+        weaknesses_h = []
+        missing_h = []
+        contradictions_h = []
+        uncertainty_h = []
+        revision_recommendations = []
+        if hypothesis.get("coverage_gap") in {"medium", "high"}:
+            weaknesses_h.append("Coverage gap indicates limited breadth of corroborating evidence.")
+            missing_h.append("Need additional independent sources or modalities for this hypothesis.")
+            revision_recommendations.append("Expand retrieval depth for under-covered facets.")
+        if hypothesis.get("contradiction_flag"):
+            contradictions_h.append("Low-scoring evidence suggests potential contradiction or weak support.")
+            uncertainty_h.append("contradiction_risk")
+            revision_recommendations.append("Review conflicting evidence snippets before promoting this hypothesis.")
+        if hypothesis.get("confidence", 0.0) < 0.55:
+            uncertainty_h.append("low_confidence")
+            revision_recommendations.append("Require stronger evidence before selection.")
+        per_hypothesis_critique.append(
+            {
+                "hypothesis_id": hypothesis["hypothesis_id"],
+                "weaknesses": weaknesses_h,
+                "missing_evidence": missing_h,
+                "contradictions": contradictions_h,
+                "uncertainty_flags": uncertainty_h,
+                "revision_recommendations": revision_recommendations,
+            }
+        )
+
     state.critique_output = {
         "run_id": state.run_id,
         "query": state.user_query,
@@ -46,6 +75,7 @@ def run(state: RunState) -> RunState:
         "missing_evidence": missing_evidence,
         "low_confidence_claims": low_confidence_claims,
         "contradictions": contradictions,
+        "per_hypothesis_critique": per_hypothesis_critique,
         "overall_assessment": "Evidence-supported with caveats" if weaknesses else "Evidence-supported",
         "verdict": "pass_with_caveats" if any(check["issues"] for check in checks) else "pass",
         "run_metadata": state.run_metadata,

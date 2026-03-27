@@ -4,22 +4,76 @@ from services.retrieval.rerank import rerank
 
 def run(state: RunState, retrieval_client, graph_client, tracer=None) -> RunState:
     packets = []
-    for q in state.subqueries:
-        sub_hits = retrieval_client.query(q, limit=5)
-        packets.extend(sub_hits)
+    seen_ids: set[str] = set()
+    per_hypothesis: list[dict] = []
+    for hypothesis in state.hypotheses:
+        hypothesis_query = hypothesis["statement"]
+        hypothesis_hits = retrieval_client.query(hypothesis_query, limit=5)
+        ranked_hits = rerank(hypothesis_query, hypothesis_hits)
+        ranked_hits = sorted(ranked_hits, key=lambda packet: (-float(packet.score), packet.evidence_id))
+        evidence_refs: list[dict] = []
+        contradiction_flag = False
+        max_score = 0.0
+        for hit_rank, packet in enumerate(ranked_hits[:4], start=1):
+            if packet.evidence_id not in seen_ids:
+                packets.append(packet)
+                seen_ids.add(packet.evidence_id)
+            score = float(packet.score)
+            max_score = max(max_score, score)
+            if score < 0.2:
+                contradiction_flag = True
+            evidence_refs.append(
+                {
+                    "evidence_id": packet.evidence_id,
+                    "rank": hit_rank,
+                    "score": score,
+                    "source_identifier": f"{packet.source_type}:{packet.source_id}",
+                    "inclusion_reason": (
+                        "High rerank score and lexical relevance"
+                        if score >= 0.5
+                        else "Included for coverage of alternative/supporting context"
+                    ),
+                }
+            )
+        evidence_score = round(sum(ref["score"] for ref in evidence_refs) / max(len(evidence_refs), 1), 4)
+        confidence = round(min(0.95, 0.35 + evidence_score), 4)
+        coverage_gap = "low" if len(evidence_refs) >= 3 else "medium" if len(evidence_refs) == 2 else "high"
+        support_score = round((evidence_score + max_score) / 2, 4)
+        hypothesis.update(
+            {
+                "status": "supported" if evidence_score >= 0.5 else "mixed" if evidence_refs else "unsupported",
+                "support_score": support_score,
+                "confidence": confidence,
+                "contradiction_flag": contradiction_flag,
+                "coverage_gap": coverage_gap,
+                "evidence_score": evidence_score,
+                "evidence_ids": [ref["evidence_id"] for ref in evidence_refs],
+            }
+        )
+        per_hypothesis.append(
+            {
+                "hypothesis_id": hypothesis["hypothesis_id"],
+                "statement": hypothesis["statement"],
+                "evidence_score": evidence_score,
+                "confidence": confidence,
+                "contradiction_flag": contradiction_flag,
+                "coverage_gap": coverage_gap,
+                "evidence_refs": evidence_refs,
+            }
+        )
         if tracer is not None:
             tracer.trace(
                 "retrieval:query",
                 {
                     "run_id": state.run_id,
-                    "query": q,
-                    "result_count": len(sub_hits),
+                    "query": hypothesis_query,
+                    "hypothesis_id": hypothesis["hypothesis_id"],
+                    "result_count": len(hypothesis_hits),
                     "mode": getattr(retrieval_client, "mode", "unknown"),
                     "retrieval_modes": getattr(retrieval_client, "retrieval_modes", {}),
                 },
             )
 
-    packets = rerank(state.user_query, packets)
     packets = sorted(packets, key=lambda packet: (-float(packet.score), packet.evidence_id))
     state.evidence_packet_ids = [p.evidence_id for p in packets]
 
@@ -66,11 +120,13 @@ def run(state: RunState, retrieval_client, graph_client, tracer=None) -> RunStat
         "run_id": state.run_id,
         "query": state.user_query,
         "subqueries": list(state.subqueries),
+        "hypothesis_count": len(state.hypotheses),
         "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
         "retrieval_mode": getattr(retrieval_client, "mode", "unknown"),
         "retrieval_components": getattr(retrieval_client, "retrieval_modes", {}),
         "graph_mode": getattr(graph_client, "mode", "unknown"),
         "evidence": evidence_items,
+        "per_hypothesis_evidence": per_hypothesis,
         "graph_context": related,
         "graph_edges_written": graph_edges,
         "run_metadata": state.run_metadata,

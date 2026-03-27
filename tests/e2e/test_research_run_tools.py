@@ -38,7 +38,25 @@ def test_validate_and_compare_run_scripts(tmp_path: Path) -> None:
     )
     validate_payload = json.loads(validate.stdout)
     assert validate_payload["ok"] is True
-    assert validate_payload["artifact_count"] == 5
+    assert validate_payload["artifact_count"] == 6
+
+    inspect_ranked = subprocess.run(
+        [
+            sys.executable,
+            "scripts/inspect_ranked_hypotheses.py",
+            "--run-id",
+            left["run_id"],
+            "--artifacts-dir",
+            str(tmp_path / "artifacts"),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    inspect_payload = json.loads(inspect_ranked.stdout)
+    assert inspect_payload["run_id"] == left["run_id"]
+    assert inspect_payload["selected_hypothesis_id"]
+    assert inspect_payload["hypothesis_count"] >= 1
 
     compare = subprocess.run(
         [

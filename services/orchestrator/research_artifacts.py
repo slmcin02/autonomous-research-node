@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 SCHEMA_VERSION = "2026-03-research-quality-v1"
-EXPECTED_ARTIFACTS = ("evidence_package", "synthesis", "critique", "final_result", "run_summary")
+EXPECTED_ARTIFACTS = ("hypotheses", "evidence_package", "synthesis", "critique", "final_result", "run_summary")
 
 
 @dataclass
@@ -59,6 +59,8 @@ def validate_evidence_package(payload: dict[str, Any]) -> list[str]:
         errors.append("retrieval_mode must be a string")
     if not isinstance(payload.get("retrieval_components"), dict):
         errors.append("retrieval_components must be a dict")
+    if not isinstance(payload.get("per_hypothesis_evidence"), list):
+        errors.append("per_hypothesis_evidence must be a list")
     for idx, item in enumerate(evidence):
         if not item.get("evidence_id"):
             errors.append(f"evidence[{idx}] missing evidence_id")
@@ -83,6 +85,34 @@ def validate_evidence_package(payload: dict[str, Any]) -> list[str]:
     return errors
 
 
+def validate_hypotheses(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    hypotheses = payload.get("hypotheses")
+    if not isinstance(hypotheses, list) or not hypotheses:
+        errors.append("hypotheses must be a non-empty list")
+        return errors
+    ranking = payload.get("ranking")
+    if not isinstance(ranking, list) or not ranking:
+        errors.append("ranking must be a non-empty list")
+    required_fields = {
+        "hypothesis_id",
+        "statement",
+        "rationale",
+        "status",
+        "support_score",
+        "confidence",
+        "contradiction_flag",
+        "coverage_gap",
+    }
+    for idx, item in enumerate(hypotheses):
+        missing = sorted(field for field in required_fields if field not in item)
+        if missing:
+            errors.append(f"hypotheses[{idx}] missing fields: {', '.join(missing)}")
+    return errors
+
+
 def validate_synthesis(payload: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if not payload.get("run_id"):
@@ -99,6 +129,8 @@ def validate_synthesis(payload: dict[str, Any]) -> list[str]:
             errors.append(f"findings[{idx}] missing confidence")
     if not isinstance(payload.get("claims"), list) or not payload.get("claims"):
         errors.append("claims must be a non-empty list")
+    if not isinstance(payload.get("per_hypothesis_synthesis"), list):
+        errors.append("per_hypothesis_synthesis must be a list")
     return errors
 
 
@@ -114,6 +146,8 @@ def validate_critique(payload: dict[str, Any]) -> list[str]:
         errors.append("low_confidence_claims must be a list")
     if not isinstance(payload.get("contradictions"), list):
         errors.append("contradictions must be a list")
+    if not isinstance(payload.get("per_hypothesis_critique"), list):
+        errors.append("per_hypothesis_critique must be a list")
     return errors
 
 
@@ -127,6 +161,10 @@ def validate_final_result(payload: dict[str, Any]) -> list[str]:
         errors.append("missing run_metadata")
     if not isinstance(payload.get("artifact_schema_versions"), dict):
         errors.append("artifact_schema_versions must be a dict")
+    if "selected_hypothesis_id" not in payload:
+        errors.append("missing selected_hypothesis_id")
+    if not isinstance(payload.get("hypothesis_ranking"), list):
+        errors.append("hypothesis_ranking must be a list")
     return errors
 
 
@@ -147,6 +185,7 @@ def validate_run_summary(payload: dict[str, Any]) -> list[str]:
 
 def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     validators = {
+        "hypotheses": validate_hypotheses,
         "evidence_package": validate_evidence_package,
         "synthesis": validate_synthesis,
         "critique": validate_critique,
@@ -194,6 +233,10 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                         message=f"findings[{idx}] references unknown evidence_id {evidence_id}",
                     )
                 )
+    ranking_ids = {entry.get("hypothesis_id") for entry in available["hypotheses"].get("ranking", [])}
+    hypothesis_ids = {entry.get("hypothesis_id") for entry in available["hypotheses"].get("hypotheses", [])}
+    if ranking_ids and hypothesis_ids and ranking_ids != hypothesis_ids:
+        errors.append(ValidationErrorDetail(artifact="bundle", message="hypothesis ranking ids do not match hypothesis ids"))
     return errors
 
 
@@ -267,5 +310,12 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_node_progress": right_payload.get("node_progress", []),
             "left_generated_at_utc": left_payload.get("generated_at_utc"),
             "right_generated_at_utc": right_payload.get("generated_at_utc"),
+        }
+    if artifact == "hypotheses":
+        return {
+            "left_hypothesis_count": len(left_payload.get("hypotheses", [])),
+            "right_hypothesis_count": len(right_payload.get("hypotheses", [])),
+            "left_selected_hypothesis_id": left_payload.get("selected_hypothesis_id"),
+            "right_selected_hypothesis_id": right_payload.get("selected_hypothesis_id"),
         }
     return {}

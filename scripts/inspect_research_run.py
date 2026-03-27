@@ -26,6 +26,8 @@ def main() -> int:
         "archive_id": summary.get("archive_id"),
         "claim_count": summary.get("claim_count"),
         "evidence_count": summary.get("evidence_count"),
+        "hypothesis_count": summary.get("hypothesis_count"),
+        "selected_hypothesis_id": summary.get("selected_hypothesis_id"),
         "artifact_schema_versions": summary.get("artifact_schema_versions"),
         "run_metadata": summary.get("run_metadata"),
         "node_progress": summary.get("node_progress"),
