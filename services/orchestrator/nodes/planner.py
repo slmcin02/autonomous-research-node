@@ -25,6 +25,35 @@ def run(state: RunState, memory: dict, tracer=None) -> RunState:
         ).model_dump()
         for label, statement in variants[:hypothesis_count]
     ]
+
+    reused = state.reused_prior_run_items or {}
+    for seed in reused.get("seed_hypotheses", [])[:2]:
+        statement = (seed.get("statement") or "").strip()
+        if not statement:
+            continue
+        state.hypotheses.append(
+            {
+                **HypothesisRecord(
+                    hypothesis_id=stable_id("hyp", f"{state.run_id}:prior:{seed.get('source_run_id')}:{statement}"),
+                    statement=statement,
+                    rationale="Bootstrapped from prior-run cross-run memory snapshot.",
+                    status="candidate",
+                    support_score=0.0,
+                    confidence=0.0,
+                    contradiction_flag=False,
+                    coverage_gap="not_assessed",
+                ).model_dump(),
+                "reuse_provenance": {
+                    "source_run_id": seed.get("source_run_id"),
+                    "source_hypothesis_id": seed.get("hypothesis_id"),
+                    "reuse_type": seed.get("reuse_type"),
+                    "previously_weak_or_rejected": bool(seed.get("previously_weak_or_rejected", False)),
+                },
+            }
+        )
+
+    if reused.get("watchlist_unresolved_claims"):
+        state.planner_notes += f"; carryover_watchlist={len(reused.get('watchlist_unresolved_claims', []))}"
     if tracer is not None:
         tracer.trace(
             "planner:subqueries",

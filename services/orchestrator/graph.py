@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from services.config import get_settings
 from services.observability.tracing import trace_event
+from services.orchestrator.cross_run_memory import build_reused_prior_run_items, load_prior_run_memory_snapshots
 from services.orchestrator.nodes import (
     adaptive_reasoner,
     analyst,
@@ -79,6 +80,26 @@ class OrchestratorGraph:
         )
         memory = self.mem0_client.recall(state.project_id)
         self.tracer.trace("memory:recall", trace_event("memory:recall", {"run_id": state.run_id, "notes": len(memory.get("notes", []))}))
+
+        prior_snapshots = load_prior_run_memory_snapshots(
+            artifacts_dir=settings.artifacts_dir,
+            query=state.user_query,
+            project_id=state.project_id,
+            bootstrap_limit=state.bootstrap_limit,
+            explicit_run_ids=state.bootstrap_prior_run_ids or None,
+        )
+        state.prior_run_memory_snapshots = prior_snapshots
+        state.reused_prior_run_items = build_reused_prior_run_items(snapshots=prior_snapshots, current_query=state.user_query)
+        state.carryover_unresolved_items = [
+            {
+                "source_run_id": row.get("source_run_id"),
+                "prior_claim_id": row.get("claim_id"),
+                "prior_claim_text": row.get("claim_text"),
+                "prior_verdict": row.get("verdict"),
+                "carryover_status": "pending_resolution",
+            }
+            for row in state.reused_prior_run_items.get("watchlist_unresolved_claims", [])
+        ]
 
         for node_name, fn in [
             ("planner", lambda s: planner.run(s, memory, self.tracer)),

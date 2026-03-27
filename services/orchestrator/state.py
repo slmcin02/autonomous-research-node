@@ -52,6 +52,12 @@ class RunState(ModelMixin):
     challenger_retrieval_results: list[dict[str, Any]] = list_field()
     readjudication_deltas: list[dict[str, Any]] = list_field()
     adaptive_reasoning_summary: dict[str, Any] = dict_field()
+    bootstrap_prior_run_ids: list[str] = list_field()
+    bootstrap_limit: int = 3
+    prior_run_memory_snapshots: list[dict[str, Any]] = list_field()
+    reused_prior_run_items: dict[str, Any] = dict_field()
+    carryover_unresolved_items: list[dict[str, Any]] = list_field()
+    cross_run_delta_summary: dict[str, Any] = dict_field()
 
 
 @dataclass
@@ -88,6 +94,8 @@ class ClaimRecord(ModelMixin):
 class RunRequest(ModelMixin):
     query: str
     project_id: str | None = None
+    prior_run_ids: list[str] = list_field()
+    bootstrap_limit: int = 3
 
 
 @dataclass

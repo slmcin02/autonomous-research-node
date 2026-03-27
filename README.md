@@ -119,6 +119,8 @@ Direct command form:
 
 ```bash
 python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id fallback-wave
+# bootstrapped from prior runs (bounded + explicit)
+python scripts/run_research_cycle.py --query "What is the causal impact of treatment on outcomes?" --project-id fallback-wave --bootstrap-prior-run-ids <run_id_a>,<run_id_b> --bootstrap-limit 2
 ```
 
 Inspect a completed run:
@@ -176,6 +178,22 @@ python scripts/inspect_evidence_gaps.py --run-id <run_id> --artifacts-dir artifa
 python scripts/inspect_readjudication_deltas.py --run-id <run_id> --artifacts-dir artifacts
 ```
 
+
+Inspect cross-run reuse/carryover outputs:
+
+```bash
+RUN_ID=<run_id> make inspect-cross-run-memory
+# or
+python scripts/inspect_cross_run_memory.py --run-id <run_id> --artifacts-dir artifacts
+```
+
+Generate/rebuild a cross-run memory snapshot from an existing run:
+
+```bash
+RUN_ID=<run_id> make generate-cross-run-memory-snapshot
+# or
+python scripts/generate_cross_run_memory_snapshot.py --run-id <run_id> --artifacts-dir artifacts
+```
 Compare two runs locally:
 
 ```bash
@@ -203,6 +221,10 @@ Each run writes artifacts under `artifacts/runs/<run_id>/`:
 - `followup_retrieval_results.json` (targeted support-seeking retrieval runs linked to gap IDs)
 - `challenger_retrieval_results.json` (disconfirming/alternative-explanation retrieval runs linked to gap IDs)
 - `readjudication_deltas.json` (before/after claim-level adjudication deltas after adaptive retrieval)
+- `cross_run_memory_snapshot.json` (compact prior-run reusable memory: selected hypothesis, ranking, claim verdicts, unresolved claims, gaps, follow-up/challenger queries, stop/convergence)
+- `reused_prior_run_items.json` (explicit reuse candidates chosen for this run: seed hypotheses, unresolved watchlist, optional gaps/queries)
+- `carryover_unresolved_items.json` (lineage + status for prior unresolved items: remained unresolved / partially improved / resolved)
+- `cross_run_delta_summary.json` (machine-readable current-vs-prior delta: reuse counts, verdict/confidence/stop-reason differences)
 - `final_result.json` (winning hypothesis + revision-aware ranking rationale + rejected alternatives archive)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 
