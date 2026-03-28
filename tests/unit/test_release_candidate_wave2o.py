@@ -53,7 +53,13 @@ def test_release_candidate_artifact_validators_and_statuses() -> None:
             "final_result": {"run_id": "run_x", "epistemic_scorecard": {}},
         }
     )
-    filtered = [e for e in errors if e.artifact in {"canonical_field_map", "compatibility_check_report", "operator_workflow_summary", "release_candidate_report"}]
+    expected_artifacts = {
+        "canonical_field_map",
+        "compatibility_check_report",
+        "operator_workflow_summary",
+        "release_candidate_report",
+    }
+    filtered = [e for e in errors if e.artifact in expected_artifacts]
     assert not filtered
 
 
