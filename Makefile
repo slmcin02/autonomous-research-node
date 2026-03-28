@@ -13,6 +13,7 @@
 	generate-research-agenda inspect-research-agenda inspect-top-action-queue validate-agenda-artifacts compare-agenda-runs \
 	generate-experiment-registry inspect-experiment-registry inspect-experiment-items inspect-experiment-queue validate-experiment-artifacts compare-experiment-bundles \
 	run-benchmark-corpus validate-benchmark-artifacts inspect-promotion-decision compare-benchmark-bundles \
+	generate-adversarial-critic-outputs inspect-alternate-explanations inspect-winner-survival-report validate-adversarial-artifacts compare-adversarial-bundles \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
@@ -243,3 +244,19 @@ inspect-promotion-decision:
 
 compare-benchmark-bundles:
 	python scripts/compare_benchmark_bundles.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+
+generate-adversarial-critic-outputs:
+	python scripts/generate_adversarial_outputs.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts} --write
+
+inspect-alternate-explanations:
+	python scripts/inspect_alternate_explanations.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-winner-survival-report:
+	python scripts/inspect_winner_survival.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-adversarial-artifacts:
+	python scripts/validate_adversarial_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-adversarial-bundles:
+	python scripts/compare_adversarial_bundles.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

@@ -224,6 +224,17 @@ RUN_ID=<run_id> make validate-agenda-artifacts
 LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-agenda-runs
 ```
 
+
+Adversarial critic / alternate explanation tooling:
+
+```bash
+RUN_ID=<run_id> make generate-adversarial-critic-outputs
+RUN_ID=<run_id> make inspect-alternate-explanations
+RUN_ID=<run_id> make inspect-winner-survival-report
+RUN_ID=<run_id> make validate-adversarial-artifacts
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-adversarial-bundles
+```
+
 Generate / inspect / validate experiment-registry artifacts:
 
 ```bash
@@ -268,6 +279,11 @@ Each run writes artifacts under `artifacts/runs/<run_id>/`:
 - `upgrade_downgrade_rules.json` (explicit upgrade/downgrade conditions tied to artifact evidence signals)
 - `experiment_queue.json` (bounded top experiment queue for next run execution)
 - `experiment_program_summary.json` (top experiments, upgradeable claims, downgrade-risk claims, persistent unresolved lines, deferred experiments)
+- `adversarial_critic_report.json` (bounded multi-role critic objections with machine-readable severity/status/provenance)
+- `alternate_explanations.json` (bounded serious alternatives tied to unresolved claims, contradictions, weak coverage, and carryover lines)
+- `anti_self_confirmation_report.json` (explicit anti-self-confirmation checks for strongest unresolved objection/alternate viability/winner change/penalty)
+- `adversarial_score_summary.json` (transparent adversarial scoring: objection severity, alternate viability, self-confirmation risk, winner stability, confidence penalty)
+- `winner_survival_report.json` (pre/post winner linkage, objections considered, alternatives considered, confidence reduction and winner-flip status)
 - `final_result.json` (winning hypothesis + revision-aware ranking rationale + rejected alternatives archive)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 

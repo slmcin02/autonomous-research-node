@@ -97,6 +97,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "acceptance_gate_results": f"{artifacts_dir}/runs/{state.run_id}/acceptance_gate_results.json",
         "promotion_decision_report": f"{artifacts_dir}/runs/{state.run_id}/promotion_decision_report.json",
         "trust_signal_summary": f"{artifacts_dir}/runs/{state.run_id}/trust_signal_summary.json",
+        "adversarial_critic_report": f"{artifacts_dir}/runs/{state.run_id}/adversarial_critic_report.json",
+        "alternate_explanations": f"{artifacts_dir}/runs/{state.run_id}/alternate_explanations.json",
+        "anti_self_confirmation_report": f"{artifacts_dir}/runs/{state.run_id}/anti_self_confirmation_report.json",
+        "adversarial_score_summary": f"{artifacts_dir}/runs/{state.run_id}/adversarial_score_summary.json",
+        "winner_survival_report": f"{artifacts_dir}/runs/{state.run_id}/winner_survival_report.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
     }
@@ -220,6 +225,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "upgrade_downgrade_rules": state.upgrade_downgrade_rules,
         "experiment_queue": state.experiment_queue,
         "experiment_program_summary": state.experiment_program_summary,
+        "adversarial_critic_report": state.adversarial_critic_report,
+        "alternate_explanations": state.alternate_explanations,
+        "anti_self_confirmation_report": state.anti_self_confirmation_report,
+        "adversarial_score_summary": state.adversarial_score_summary,
+        "winner_survival_report": state.winner_survival_report,
         "mode_capability_manifest": mode_capability_manifest,
         "adapter_contract_results": adapter_contract_results,
         "node_progress": [*state.node_progress, "archivist"],
@@ -355,6 +365,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "experiment_registry": state.experiment_registry,
         "experiment_queue": state.experiment_queue,
         "experiment_program_summary": state.experiment_program_summary,
+        "adversarial_critic_report": state.adversarial_critic_report,
+        "alternate_explanations": state.alternate_explanations,
+        "anti_self_confirmation_report": state.anti_self_confirmation_report,
+        "adversarial_score_summary": state.adversarial_score_summary,
+        "winner_survival_report": state.winner_survival_report,
         "mode_capability_manifest": mode_capability_manifest,
         "adapter_contract_results": adapter_contract_results,
         "structural_parity_report": structural_parity_report,
@@ -433,6 +448,11 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "acceptance_gate_results": acceptance_gate_results,
             "promotion_decision_report": promotion_decision_report,
             "trust_signal_summary": trust_signal_summary,
+            "adversarial_critic_report": state.adversarial_critic_report,
+            "alternate_explanations": state.alternate_explanations,
+            "anti_self_confirmation_report": state.anti_self_confirmation_report,
+            "adversarial_score_summary": state.adversarial_score_summary,
+            "winner_survival_report": state.winner_survival_report,
             "final_result": final_result,
             "run_summary": summary,
         }
@@ -611,6 +631,21 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     )
     state.artifact_paths["trust_signal_summary"] = write_run_artifact(
         artifacts_dir, state.run_id, "trust_signal_summary", trust_signal_summary
+    )
+    state.artifact_paths["adversarial_critic_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "adversarial_critic_report", state.adversarial_critic_report
+    )
+    state.artifact_paths["alternate_explanations"] = write_run_artifact(
+        artifacts_dir, state.run_id, "alternate_explanations", state.alternate_explanations
+    )
+    state.artifact_paths["anti_self_confirmation_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "anti_self_confirmation_report", state.anti_self_confirmation_report
+    )
+    state.artifact_paths["adversarial_score_summary"] = write_run_artifact(
+        artifacts_dir, state.run_id, "adversarial_score_summary", state.adversarial_score_summary
+    )
+    state.artifact_paths["winner_survival_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "winner_survival_report", state.winner_survival_report
     )
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
     summary["artifact_paths"] = {**state.artifact_paths, "run_summary": expected_artifact_paths["run_summary"]}

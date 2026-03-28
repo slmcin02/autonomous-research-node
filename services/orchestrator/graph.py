@@ -5,6 +5,7 @@ from services.observability.tracing import trace_event
 from services.orchestrator.cross_run_memory import build_reused_prior_run_items, load_prior_run_memory_snapshots
 from services.orchestrator.nodes import (
     adaptive_reasoner,
+    adversarial_reviewer,
     analyst,
     archivist,
     causal_refuter,
@@ -109,6 +110,7 @@ class OrchestratorGraph:
             ("reviser", reviser.run),
             ("adaptive_reasoner", lambda s: adaptive_reasoner.run(s, self.retrieval_store, self.tracer)),
             ("selector", selector.run),
+            ("adversarial_reviewer", adversarial_reviewer.run),
             ("causal_refuter", lambda s: causal_refuter.run(s, self.duck_client, self.tracer)),
             ("formal_verifier", lambda s: formal_verifier.run(s, settings.artifacts_dir, self.tracer)),
             ("executor", lambda s: executor.run(s, self.tracer)),

@@ -52,6 +52,11 @@ EXPECTED_ARTIFACTS = (
     "acceptance_gate_results",
     "promotion_decision_report",
     "trust_signal_summary",
+    "adversarial_critic_report",
+    "alternate_explanations",
+    "anti_self_confirmation_report",
+    "adversarial_score_summary",
+    "winner_survival_report",
     "final_result",
     "run_summary",
 )
@@ -79,7 +84,6 @@ CLAIM_STATUS_LADDER = [
 ]
 
 
-
 @dataclass
 class ValidationErrorDetail:
     artifact: str
@@ -100,9 +104,7 @@ def build_run_metadata(
 ) -> dict[str, Any]:
     normalized_query = query.strip()
     query_fingerprint = sha256(normalized_query.encode("utf-8")).hexdigest()
-    config_fingerprint = sha256(
-        json.dumps(config_snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    config_fingerprint = sha256(json.dumps(config_snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
     return {
         "run_id": run_id,
         "query_snapshot": {"query": query, "project_id": project_id, "query_fingerprint": query_fingerprint},
@@ -438,8 +440,6 @@ def validate_run_summary(payload: dict[str, Any]) -> list[str]:
     if not isinstance(payload.get("adaptive_reasoning_summary"), dict):
         errors.append("adaptive_reasoning_summary must be a dict")
     return errors
-
-
 
 
 def validate_cross_run_memory_snapshot(payload: dict[str, Any]) -> list[str]:
@@ -834,6 +834,128 @@ def validate_real_mode_readiness_report(payload: dict[str, Any]) -> list[str]:
         errors.append("checks must be a dict")
     return errors
 
+
+def validate_adversarial_critic_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("critic_roles"), list):
+        errors.append("critic_roles must be a list")
+    objections = payload.get("objections")
+    if not isinstance(objections, list):
+        errors.append("objections must be a list")
+        return errors
+    required = {
+        "objection_id",
+        "critic_role_id",
+        "target_hypothesis_id",
+        "target_claim_ids",
+        "severity",
+        "status",
+        "rationale",
+        "provenance",
+    }
+    for idx, row in enumerate(objections):
+        if not isinstance(row, dict):
+            errors.append(f"objections[{idx}] must be an object")
+            continue
+        missing = sorted(field for field in required if field not in row)
+        if missing:
+            errors.append(f"objections[{idx}] missing fields: {', '.join(missing)}")
+        if not isinstance(row.get("target_claim_ids"), list):
+            errors.append(f"objections[{idx}].target_claim_ids must be a list")
+    return errors
+
+
+def validate_alternate_explanations(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    rows = payload.get("alternates")
+    if not isinstance(rows, list):
+        errors.append("alternates must be a list")
+        return errors
+    required = {
+        "alternate_explanation_id",
+        "linked_hypothesis_id",
+        "source_type",
+        "rationale",
+        "driving_claim_ids",
+        "triggered_by",
+        "viability_score",
+        "status",
+        "provenance",
+    }
+    for idx, row in enumerate(rows):
+        if not isinstance(row, dict):
+            errors.append(f"alternates[{idx}] must be an object")
+            continue
+        missing = sorted(field for field in required if field not in row)
+        if missing:
+            errors.append(f"alternates[{idx}] missing fields: {', '.join(missing)}")
+        if not isinstance(row.get("driving_claim_ids"), list):
+            errors.append(f"alternates[{idx}].driving_claim_ids must be a list")
+        if not isinstance(row.get("triggered_by"), list):
+            errors.append(f"alternates[{idx}].triggered_by must be a list")
+    return errors
+
+
+def validate_anti_self_confirmation_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    checks = payload.get("checks")
+    if not isinstance(checks, dict):
+        errors.append("checks must be a dict")
+    summary = payload.get("summary")
+    if not isinstance(summary, dict):
+        errors.append("summary must be a dict")
+    return errors
+
+
+def validate_adversarial_score_summary(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    required = (
+        "objection_severity",
+        "alternate_explanation_viability",
+        "self_confirmation_risk",
+        "winner_stability_under_attack",
+        "confidence_penalty",
+        "pre_adversarial_confidence",
+        "post_adversarial_confidence",
+    )
+    for key in required:
+        if key not in payload:
+            errors.append(f"missing {key}")
+    return errors
+
+
+def validate_winner_survival_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    required = (
+        "pre_adversarial_winner_hypothesis_id",
+        "post_adversarial_winner_hypothesis_id",
+        "winner_survived",
+        "winner_changed_after_adversarial_review",
+        "confidence_reduced",
+        "confidence_penalty",
+        "objections_raised",
+        "alternate_explanations_considered",
+    )
+    for key in required:
+        if key not in payload:
+            errors.append(f"missing {key}")
+    if not isinstance(payload.get("objections_raised"), list):
+        errors.append("objections_raised must be a list")
+    if not isinstance(payload.get("alternate_explanations_considered"), list):
+        errors.append("alternate_explanations_considered must be a list")
+    return errors
+
+
 def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     validators = {
         "hypotheses": validate_hypotheses,
@@ -870,6 +992,11 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "acceptance_gate_results": validate_acceptance_gate_results,
         "promotion_decision_report": validate_promotion_decision_report,
         "trust_signal_summary": validate_trust_signal_summary,
+        "adversarial_critic_report": validate_adversarial_critic_report,
+        "alternate_explanations": validate_alternate_explanations,
+        "anti_self_confirmation_report": validate_anti_self_confirmation_report,
+        "adversarial_score_summary": validate_adversarial_score_summary,
+        "winner_survival_report": validate_winner_survival_report,
         "final_result": validate_final_result,
         "run_summary": validate_run_summary,
     }
@@ -921,9 +1048,7 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
             )
         )
 
-    evidence_ids = {
-        entry.get("evidence_id") for entry in available["evidence_package"].get("evidence", []) if entry.get("evidence_id")
-    }
+    evidence_ids = {entry.get("evidence_id") for entry in available["evidence_package"].get("evidence", []) if entry.get("evidence_id")}
     for idx, finding in enumerate(available["synthesis"].get("findings", [])):
         for evidence_id in finding.get("evidence_ids", []):
             if evidence_id not in evidence_ids:
@@ -960,9 +1085,7 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                 )
             )
         for evidence_id in (
-            claim.get("support_evidence_ids", [])
-            + claim.get("contradicting_evidence_ids", [])
-            + claim.get("neutral_evidence_ids", [])
+            claim.get("support_evidence_ids", []) + claim.get("contradicting_evidence_ids", []) + claim.get("neutral_evidence_ids", [])
         ):
             if evidence_id not in evidence_ids:
                 errors.append(
@@ -1129,9 +1252,7 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
             )
         )
 
-    queue_ids = {
-        row.get("agenda_item_id") for row in available["top_priority_action_queue"].get("queue", []) if isinstance(row, dict)
-    }
+    queue_ids = {row.get("agenda_item_id") for row in available["top_priority_action_queue"].get("queue", []) if isinstance(row, dict)}
     if not queue_ids.issubset(set(agenda_ids)):
         errors.append(
             ValidationErrorDetail(
@@ -1151,11 +1272,7 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                 )
             )
         hyp_id = row.get("hypothesis_id")
-        if (
-            hyp_id
-            and hyp_id not in valid_hypothesis_ids
-            and row.get("item_type") not in {"revisit_rejected_hypothesis"}
-        ):
+        if hyp_id and hyp_id not in valid_hypothesis_ids and row.get("item_type") not in {"revisit_rejected_hypothesis"}:
             errors.append(
                 ValidationErrorDetail(
                     artifact="agenda_items",
@@ -1212,11 +1329,7 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                 message="claim_status_protocol references unknown experiment_id",
             )
         )
-    rule_ids = {
-        row.get("experiment_id")
-        for row in available["upgrade_downgrade_rules"].get("rules", [])
-        if isinstance(row, dict)
-    }
+    rule_ids = {row.get("experiment_id") for row in available["upgrade_downgrade_rules"].get("rules", []) if isinstance(row, dict)}
     if rule_ids and not rule_ids.issubset(experiment_ids):
         errors.append(
             ValidationErrorDetail(
@@ -1237,11 +1350,7 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
             )
         )
     manifest_families = {row.get("family") for row in manifest_cases if isinstance(row, dict)}
-    result_families = {
-        row.get("family")
-        for row in available["benchmark_results"].get("family_summary", [])
-        if isinstance(row, dict)
-    }
+    result_families = {row.get("family") for row in available["benchmark_results"].get("family_summary", []) if isinstance(row, dict)}
     if manifest_families and result_families and not result_families.issubset(manifest_families):
         errors.append(
             ValidationErrorDetail(
@@ -1259,6 +1368,88 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                 message="failed_gate_ids must be drawn from gates[].gate_id",
             )
         )
+    adversarial_objections = available["adversarial_critic_report"].get("objections", [])
+    alternates = available["alternate_explanations"].get("alternates", [])
+    pre_winner = available["winner_survival_report"].get("pre_adversarial_winner_hypothesis_id")
+    post_winner = available["winner_survival_report"].get("post_adversarial_winner_hypothesis_id")
+    if pre_winner and pre_winner not in valid_hypothesis_ids:
+        errors.append(ValidationErrorDetail(artifact="winner_survival_report", message="pre winner hypothesis id not found"))
+    if post_winner and post_winner not in valid_hypothesis_ids:
+        errors.append(ValidationErrorDetail(artifact="winner_survival_report", message="post winner hypothesis id not found"))
+    objection_ids = set()
+    critic_roles = set(available["adversarial_critic_report"].get("critic_roles", []))
+    alternate_ids = set()
+    for idx, row in enumerate(adversarial_objections):
+        oid = row.get("objection_id")
+        if oid in objection_ids:
+            errors.append(
+                ValidationErrorDetail(artifact="adversarial_critic_report", message=f"duplicate objection_id at objections[{idx}]")
+            )
+        objection_ids.add(oid)
+        if row.get("critic_role_id") not in critic_roles:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="adversarial_critic_report", message=f"objections[{idx}] critic_role_id missing from critic_roles"
+                )
+            )
+        if row.get("target_hypothesis_id") not in valid_hypothesis_ids:
+            errors.append(
+                ValidationErrorDetail(artifact="adversarial_critic_report", message=f"objections[{idx}] references unknown hypothesis_id")
+            )
+        for claim_id in row.get("target_claim_ids", []):
+            if claim_id and claim_id not in valid_claim_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact="adversarial_critic_report", message=f"objections[{idx}] references unknown claim_id {claim_id}"
+                    )
+                )
+    for idx, row in enumerate(alternates):
+        aid = row.get("alternate_explanation_id")
+        if aid in alternate_ids:
+            errors.append(
+                ValidationErrorDetail(artifact="alternate_explanations", message=f"duplicate alternate_explanation_id at alternates[{idx}]")
+            )
+        alternate_ids.add(aid)
+        linked = row.get("linked_hypothesis_id")
+        if linked and linked not in valid_hypothesis_ids:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="alternate_explanations", message=f"alternates[{idx}] references unknown linked_hypothesis_id"
+                )
+            )
+        for claim_id in row.get("driving_claim_ids", []):
+            if claim_id and claim_id not in valid_claim_ids:
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact="alternate_explanations", message=f"alternates[{idx}] references unknown claim_id {claim_id}"
+                    )
+                )
+    anti_checks = available["anti_self_confirmation_report"].get("checks", {})
+    strong_obj = anti_checks.get("strongest_objection_not_yet_resolved", {})
+    if strong_obj and strong_obj.get("objection_id") and strong_obj.get("objection_id") not in objection_ids:
+        errors.append(
+            ValidationErrorDetail(
+                artifact="anti_self_confirmation_report", message="strongest objection id not found in adversarial_critic_report"
+            )
+        )
+    strong_alt = anti_checks.get("strongest_alternate_explanation_still_viable", {})
+    if strong_alt and strong_alt.get("alternate_explanation_id") and strong_alt.get("alternate_explanation_id") not in alternate_ids:
+        errors.append(
+            ValidationErrorDetail(
+                artifact="anti_self_confirmation_report", message="strongest alternate explanation id not found in alternate_explanations"
+            )
+        )
+    score = available["adversarial_score_summary"]
+    expected_penalty = score.get("confidence_penalty")
+    if available["winner_survival_report"].get("confidence_penalty") != expected_penalty:
+        errors.append(
+            ValidationErrorDetail(artifact="winner_survival_report", message="confidence_penalty mismatch with adversarial_score_summary")
+        )
+    if available["final_result"].get("selected_hypothesis_id") != post_winner:
+        errors.append(
+            ValidationErrorDetail(artifact="final_result", message="selected_hypothesis_id must match winner_survival_report post winner")
+        )
+
     promotion_evidence = available["promotion_decision_report"].get("evidence", {})
     decision_failed = set(promotion_evidence.get("failed_gate_ids", [])) if isinstance(promotion_evidence, dict) else set()
     if decision_failed and decision_failed != failed_gate_ids:
@@ -1352,8 +1543,7 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
                     "right_verdict": right_row.get("adjudication", {}).get("verdict"),
                 }
                 for left_row, right_row in zip(left_ledger, right_ledger)
-                if left_row.get("adjudication", {}).get("verdict")
-                != right_row.get("adjudication", {}).get("verdict")
+                if left_row.get("adjudication", {}).get("verdict") != right_row.get("adjudication", {}).get("verdict")
             ],
         }
     if artifact == "critique":
@@ -1362,6 +1552,64 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_verdict": right_payload.get("verdict"),
             "left_uncertainty_flags": left_payload.get("uncertainty_flags", []),
             "right_uncertainty_flags": right_payload.get("uncertainty_flags", []),
+        }
+    if artifact == "adversarial_critic_report":
+        left_obj = left_payload.get("objections", [])
+        right_obj = right_payload.get("objections", [])
+        left_ids = {row.get("objection_id") for row in left_obj if isinstance(row, dict)}
+        right_ids = {row.get("objection_id") for row in right_obj if isinstance(row, dict)}
+        return {
+            "left_count": len(left_obj),
+            "right_count": len(right_obj),
+            "new_objections": sorted(right_ids - left_ids),
+            "resolved_or_removed_objections": sorted(left_ids - right_ids),
+        }
+    if artifact == "alternate_explanations":
+        left_rows = left_payload.get("alternates", [])
+        right_rows = right_payload.get("alternates", [])
+        left_map = {row.get("alternate_explanation_id"): row for row in left_rows if isinstance(row, dict)}
+        right_map = {row.get("alternate_explanation_id"): row for row in right_rows if isinstance(row, dict)}
+        shared = sorted(set(left_map) & set(right_map))
+        viability_changes = [
+            {
+                "alternate_explanation_id": key,
+                "left_viability": left_map[key].get("viability_score"),
+                "right_viability": right_map[key].get("viability_score"),
+            }
+            for key in shared
+            if left_map[key].get("viability_score") != right_map[key].get("viability_score")
+        ]
+        return {
+            "left_count": len(left_rows),
+            "right_count": len(right_rows),
+            "new_alternates": sorted(set(right_map) - set(left_map)),
+            "dropped_alternates": sorted(set(left_map) - set(right_map)),
+            "viability_changes": viability_changes[:20],
+        }
+    if artifact == "anti_self_confirmation_report":
+        return {
+            "left_risk": left_payload.get("summary", {}).get("self_confirmation_risk"),
+            "right_risk": right_payload.get("summary", {}).get("self_confirmation_risk"),
+            "left_winner_changed": left_payload.get("checks", {}).get("winner_changed_after_adversarial_review"),
+            "right_winner_changed": right_payload.get("checks", {}).get("winner_changed_after_adversarial_review"),
+        }
+    if artifact == "adversarial_score_summary":
+        return {
+            "left_self_confirmation_risk": left_payload.get("self_confirmation_risk"),
+            "right_self_confirmation_risk": right_payload.get("self_confirmation_risk"),
+            "left_confidence_penalty": left_payload.get("confidence_penalty"),
+            "right_confidence_penalty": right_payload.get("confidence_penalty"),
+            "left_winner_stability_under_attack": left_payload.get("winner_stability_under_attack"),
+            "right_winner_stability_under_attack": right_payload.get("winner_stability_under_attack"),
+        }
+    if artifact == "winner_survival_report":
+        return {
+            "left_pre_winner": left_payload.get("pre_adversarial_winner_hypothesis_id"),
+            "right_pre_winner": right_payload.get("pre_adversarial_winner_hypothesis_id"),
+            "left_post_winner": left_payload.get("post_adversarial_winner_hypothesis_id"),
+            "right_post_winner": right_payload.get("post_adversarial_winner_hypothesis_id"),
+            "left_confidence_penalty": left_payload.get("confidence_penalty"),
+            "right_confidence_penalty": right_payload.get("confidence_penalty"),
         }
     if artifact == "final_result":
         left_scorecard = left_payload.get("epistemic_scorecard", {})
@@ -1613,9 +1861,7 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "left_count": len(left_rows),
             "right_count": len(right_rows),
             "left_ids": sorted(
-                str(item.get("gap_id") or item.get("query_id") or item.get("hypothesis_id"))
-                for item in left_rows
-                if isinstance(item, dict)
+                str(item.get("gap_id") or item.get("query_id") or item.get("hypothesis_id")) for item in left_rows if isinstance(item, dict)
             )[:20],
             "right_ids": sorted(
                 str(item.get("gap_id") or item.get("query_id") or item.get("hypothesis_id"))
@@ -1629,11 +1875,7 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_hypothesis_count": len(right_payload.get("hypotheses", [])),
             "left_selected_hypothesis_id": left_payload.get("selected_hypothesis_id"),
             "right_selected_hypothesis_id": right_payload.get("selected_hypothesis_id"),
-            "left_verdicts": [
-                h.get("hypothesis_adjudication", {}).get("verdict") for h in left_payload.get("hypotheses", [])
-            ],
-            "right_verdicts": [
-                h.get("hypothesis_adjudication", {}).get("verdict") for h in right_payload.get("hypotheses", [])
-            ],
+            "left_verdicts": [h.get("hypothesis_adjudication", {}).get("verdict") for h in left_payload.get("hypotheses", [])],
+            "right_verdicts": [h.get("hypothesis_adjudication", {}).get("verdict") for h in right_payload.get("hypotheses", [])],
         }
     return {}
