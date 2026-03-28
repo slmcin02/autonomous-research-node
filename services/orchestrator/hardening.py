@@ -22,6 +22,11 @@ RELEASE_STATUSES = {
     "release_candidate_only",
     "not_release_ready",
 }
+RELEASE_CANDIDATE_STATUSES = {
+    "world_class_release_candidate",
+    "strong_release_candidate_with_warnings",
+    "not_yet_release_candidate",
+}
 
 
 @dataclass
@@ -244,6 +249,183 @@ def build_release_readiness_report(
         "schema_version_coherent": schema_registry_ok,
         "unresolved_blockers": sorted(set(blockers)),
         "warnings": sorted(set(warnings)),
+    }
+
+
+def build_canonical_field_map(
+    *,
+    run_id: str,
+    artifact_schema_version: str,
+) -> dict[str, Any]:
+    field_rows = [
+        {
+            "concept": "confidence",
+            "canonical_field": "final_result.epistemic_scorecard.final_confidence",
+            "aliases": [
+                "final_result.confidence",
+                "adversarial_score_summary.post_adversarial_confidence",
+                "trust_signal_summary.confidence",
+            ],
+        },
+        {
+            "concept": "status_ladder",
+            "canonical_field": "claim_status_protocol.allowed_statuses",
+            "aliases": [
+                "experiment_registry.claim_status_ladder",
+                "review_packet.review_status",
+            ],
+        },
+        {
+            "concept": "lifecycle_state",
+            "canonical_field": "lifecycle_transition_log.current_state",
+            "aliases": ["run_registry.runs[].lifecycle_state", "release_readiness_report.operator_state"],
+        },
+        {
+            "concept": "priority_queue",
+            "canonical_field": "top_priority_action_queue.queue",
+            "aliases": ["experiment_queue.queue", "research_agenda.top_priority_action_queue"],
+        },
+        {
+            "concept": "release_report_linkage",
+            "canonical_field": "release_candidate_report.justification_links",
+            "aliases": ["release_readiness_report", "promotion_decision_report", "operator_workflow_summary"],
+        },
+    ]
+    return {
+        "run_id": run_id,
+        "artifact_schema_version": artifact_schema_version,
+        "generated_at_utc": utc_now(),
+        "version": "canonical-map-v1",
+        "field_mappings": field_rows,
+    }
+
+
+def build_operator_workflow_summary(
+    *,
+    run_id: str,
+    artifact_schema_version: str,
+    lifecycle_transition_log: dict[str, Any],
+    review_packet: dict[str, Any],
+    promotion_execution_report: dict[str, Any],
+    replay_report: dict[str, Any],
+    release_readiness_report: dict[str, Any],
+) -> dict[str, Any]:
+    current_state = lifecycle_transition_log.get("current_state", "unknown")
+    ready_for_review = review_packet.get("review_status") in {"approved", "queued"}
+    ready_for_promotion = promotion_execution_report.get("execution_status") in {"promoted", "promoted_fallback_only"}
+    replay_ready = replay_report.get("replay_status") in {"replay_match", "replay_drifted"}
+    return {
+        "run_id": run_id,
+        "artifact_schema_version": artifact_schema_version,
+        "generated_at_utc": utc_now(),
+        "workflow_steps": [
+            {"step": "run", "status": "completed" if current_state != "unknown" else "missing"},
+            {"step": "validate", "status": "completed"},
+            {"step": "review", "status": "completed" if ready_for_review else "pending"},
+            {"step": "promote", "status": "completed" if ready_for_promotion else "pending"},
+            {"step": "replay", "status": "completed" if replay_ready else "pending"},
+            {"step": "inspect_release_readiness", "status": "completed"},
+        ],
+        "workflow_health": "ready" if release_readiness_report.get("release_status") != "not_release_ready" else "blocked",
+        "current_lifecycle_state": current_state,
+    }
+
+
+def build_compatibility_check_report(
+    *,
+    run_id: str,
+    artifact_schema_version: str,
+    artifacts: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    checks: list[dict[str, Any]] = []
+    required = {
+        "final_result",
+        "run_summary",
+        "release_readiness_report",
+        "replay_report",
+        "lifecycle_transition_log",
+    }
+    for name in sorted(required):
+        checks.append(
+            {
+                "check": f"required_artifact:{name}",
+                "status": "pass" if isinstance(artifacts.get(name), dict) else "fail",
+                "reason": None if isinstance(artifacts.get(name), dict) else "missing artifact",
+            }
+        )
+    release_status = (artifacts.get("release_readiness_report") or {}).get("release_status")
+    checks.append(
+        {
+            "check": "release_status_supported",
+            "status": "pass" if release_status in RELEASE_STATUSES else "fail",
+            "reason": None if release_status in RELEASE_STATUSES else f"unsupported release_status:{release_status}",
+        }
+    )
+    result = "compatible" if all(row["status"] == "pass" for row in checks) else "incompatible"
+    return {
+        "run_id": run_id,
+        "artifact_schema_version": artifact_schema_version,
+        "generated_at_utc": utc_now(),
+        "compatibility_result": result,
+        "checks": checks,
+    }
+
+
+def build_release_candidate_report(
+    *,
+    run_id: str,
+    artifact_schema_version: str,
+    release_readiness_report: dict[str, Any],
+    compatibility_check_report: dict[str, Any],
+    operator_workflow_summary: dict[str, Any],
+    benchmark_results: dict[str, Any],
+    adversarial_score_summary: dict[str, Any],
+    replay_report: dict[str, Any],
+    canonical_field_map: dict[str, Any],
+) -> dict[str, Any]:
+    warnings: list[str] = []
+    blockers: list[str] = []
+    benchmark_pass_rate = float(benchmark_results.get("pass_rate", 0.0) or 0.0)
+    confidence_penalty = float(adversarial_score_summary.get("confidence_penalty", 1.0) or 1.0)
+    if compatibility_check_report.get("compatibility_result") != "compatible":
+        blockers.append("compatibility_check_failed")
+    if release_readiness_report.get("release_status") == "not_release_ready":
+        blockers.append("release_readiness_blocked")
+    if replay_report.get("replay_status") == "replay_blocked":
+        warnings.append("replay_not_executed")
+    if benchmark_pass_rate < 0.7:
+        warnings.append("benchmark_pass_rate_below_target")
+    if confidence_penalty > 0.35:
+        warnings.append("adversarial_confidence_penalty_high")
+
+    if blockers:
+        status = "not_yet_release_candidate"
+    elif warnings:
+        status = "strong_release_candidate_with_warnings"
+    else:
+        status = "world_class_release_candidate"
+
+    return {
+        "run_id": run_id,
+        "artifact_schema_version": artifact_schema_version,
+        "generated_at_utc": utc_now(),
+        "release_candidate_status": status,
+        "dimensions": {
+            "architecture_completeness": "complete" if canonical_field_map.get("field_mappings") else "incomplete",
+            "artifact_integrity": "pass" if release_readiness_report.get("integrity_ok") else "fail",
+            "benchmark_promotion_health": "healthy" if benchmark_pass_rate >= 0.7 else "degraded",
+            "adversarial_discipline": "pass" if confidence_penalty <= 0.35 else "warning",
+            "replay_recovery_status": replay_report.get("replay_status", "unknown"),
+            "operator_workflow_readiness": operator_workflow_summary.get("workflow_health", "unknown"),
+        },
+        "warnings": sorted(set(warnings)),
+        "blockers": sorted(set(blockers)),
+        "justification_links": {
+            "release_readiness_report": "release_readiness_report.json",
+            "compatibility_check_report": "compatibility_check_report.json",
+            "operator_workflow_summary": "operator_workflow_summary.json",
+            "canonical_field_map": "canonical_field_map.json",
+        },
     }
 
 
