@@ -64,6 +64,12 @@ class RunState(ModelMixin):
     program_summary: dict[str, Any] = dict_field()
     persistent_carryover_items: list[dict[str, Any]] = list_field()
     top_priority_action_queue: list[dict[str, Any]] = list_field()
+    experiment_registry: dict[str, Any] = dict_field()
+    experiment_items: list[dict[str, Any]] = list_field()
+    claim_status_protocol: list[dict[str, Any]] = list_field()
+    upgrade_downgrade_rules: list[dict[str, Any]] = list_field()
+    experiment_queue: list[dict[str, Any]] = list_field()
+    experiment_program_summary: dict[str, Any] = dict_field()
 
 
 @dataclass

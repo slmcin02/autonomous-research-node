@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from services.orchestrator.adjudication import adjudicate_claim_ledger, build_epistemic_scorecard, source_weight
+from services.orchestrator.experiment_registry import build_experiment_artifacts
 from services.orchestrator.research_artifacts import compare_runs_payload, validate_or_raise
 
 SCHEMA_VERSION = "2026-03-research-quality-v3-epistemic"
@@ -67,6 +68,12 @@ def _valid_bundle() -> dict:
         "program_summary": "ps",
         "persistent_carryover_items": "pci",
         "top_priority_action_queue": "tpaq",
+        "experiment_registry": "er",
+        "experiment_items": "ei",
+        "claim_status_protocol": "csp",
+        "upgrade_downgrade_rules": "udr",
+        "experiment_queue": "eq",
+        "experiment_program_summary": "eps",
         "mode_capability_manifest": "mcm",
         "adapter_contract_results": "acr",
         "structural_parity_report": "spr",
@@ -80,7 +87,7 @@ def _valid_bundle() -> dict:
         "final_result": "k",
         "run_summary": "m",
     }
-    return {
+    bundle = {
         "hypotheses": {
             "run_id": "run_x",
             "artifact_schema_version": SCHEMA_VERSION,
@@ -409,6 +416,12 @@ def _valid_bundle() -> dict:
                     "program_summary",
                     "persistent_carryover_items",
                     "top_priority_action_queue",
+                    "experiment_registry",
+                    "experiment_items",
+                    "claim_status_protocol",
+                    "upgrade_downgrade_rules",
+                    "experiment_queue",
+                    "experiment_program_summary",
                     "mode_capability_manifest",
                     "adapter_contract_results",
                     "structural_parity_report",
@@ -436,6 +449,22 @@ def _valid_bundle() -> dict:
             "adaptive_reasoning_summary": {"stop_rules_fired": []},
         },
     }
+    experiment_artifacts = build_experiment_artifacts(
+        run_id="run_x",
+        selected_claim_ledger=claim_ledger,
+        evidence_gap_records=[],
+        carryover_unresolved_items=[],
+        reused_prior_run_items={"source_run_ids": []},
+        prior_run_memory_snapshots=[],
+        agenda_items=bundle["agenda_items"]["items"],
+        benchmark_results=bundle["benchmark_results"],
+        acceptance_gate_results=bundle["acceptance_gate_results"],
+        top_k=3,
+    )
+    for payload in experiment_artifacts.values():
+        payload["artifact_schema_version"] = SCHEMA_VERSION
+    bundle.update(experiment_artifacts)
+    return bundle
 
 
 def test_incomplete_artifact_bundle_fails_validation() -> None:

@@ -38,6 +38,9 @@ def main() -> int:
         "research_agenda": summary.get("research_agenda", {}),
         "program_summary": summary.get("program_summary", {}),
         "top_priority_action_queue": summary.get("top_priority_action_queue", []),
+        "experiment_registry": summary.get("experiment_registry", {}),
+        "experiment_queue": summary.get("experiment_queue", []),
+        "experiment_program_summary": summary.get("experiment_program_summary", {}),
     }
     print(json.dumps(inspect_payload, indent=2))
     return 0

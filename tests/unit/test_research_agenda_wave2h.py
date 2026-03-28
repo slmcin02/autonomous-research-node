@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from services.orchestrator.experiment_registry import build_experiment_artifacts
 from services.orchestrator.research_agenda import ACTION_SET, build_research_program_artifacts
 from services.orchestrator.research_artifacts import compare_runs_payload, validate_or_raise
 
@@ -320,9 +321,12 @@ def _build_bundle() -> dict:
                 "hypotheses", "evidence_package", "synthesis", "critique", "evidence_gap_records", "followup_retrieval_results",
                 "challenger_retrieval_results", "readjudication_deltas", "cross_run_memory_snapshot", "reused_prior_run_items",
                 "carryover_unresolved_items", "cross_run_delta_summary", "research_agenda", "agenda_items", "agenda_priority_scores",
-                "program_summary", "persistent_carryover_items", "top_priority_action_queue", "mode_capability_manifest",
+                "program_summary", "persistent_carryover_items", "top_priority_action_queue",
+                "experiment_registry", "experiment_items", "claim_status_protocol", "upgrade_downgrade_rules",
+                "experiment_queue", "experiment_program_summary", "mode_capability_manifest",
                 "adapter_contract_results", "structural_parity_report", "mode_quality_delta_report",
-                "real_mode_readiness_report", "final_result", "run_summary"
+                "real_mode_readiness_report", "benchmark_corpus_manifest", "benchmark_results",
+                "acceptance_gate_results", "promotion_decision_report", "trust_signal_summary", "final_result", "run_summary"
             )},
             "adaptive_reasoning_summary": {},
         },
@@ -334,9 +338,12 @@ def _build_bundle() -> dict:
                 "hypotheses", "evidence_package", "synthesis", "critique", "evidence_gap_records", "followup_retrieval_results",
                 "challenger_retrieval_results", "readjudication_deltas", "cross_run_memory_snapshot", "reused_prior_run_items",
                 "carryover_unresolved_items", "cross_run_delta_summary", "research_agenda", "agenda_items", "agenda_priority_scores",
-                "program_summary", "persistent_carryover_items", "top_priority_action_queue", "mode_capability_manifest",
+                "program_summary", "persistent_carryover_items", "top_priority_action_queue",
+                "experiment_registry", "experiment_items", "claim_status_protocol", "upgrade_downgrade_rules",
+                "experiment_queue", "experiment_program_summary", "mode_capability_manifest",
                 "adapter_contract_results", "structural_parity_report", "mode_quality_delta_report",
-                "real_mode_readiness_report", "final_result", "run_summary"
+                "real_mode_readiness_report", "benchmark_corpus_manifest", "benchmark_results",
+                "acceptance_gate_results", "promotion_decision_report", "trust_signal_summary", "final_result", "run_summary"
             )},
             "epistemic_scorecard": {
                 "selected_hypothesis_id": "h1",
@@ -351,7 +358,80 @@ def _build_bundle() -> dict:
             },
             "adaptive_reasoning_summary": {},
         },
+        "benchmark_corpus_manifest": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "corpus_id": "phase2j",
+            "cases": [
+                {
+                    "case_id": "case-1",
+                    "family": "reasoning_quality",
+                    "description": "d",
+                    "inputs": {"metric": "reasoning_supported_or_mixed_rate"},
+                    "expected_outcomes": {"target_behavior": "good"},
+                    "expected_thresholds": {"min": 0.5},
+                    "severity": "high",
+                }
+            ],
+        },
+        "benchmark_results": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "pass_rate": 1.0,
+            "case_count": 1,
+            "pass_count": 1,
+            "case_results": [{"case_id": "case-1", "family": "reasoning_quality", "pass": True}],
+            "family_summary": [{"family": "reasoning_quality", "pass_rate": 1.0}],
+        },
+        "acceptance_gate_results": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "all_passed": True,
+            "failed_gate_ids": [],
+            "gates": [
+                {
+                    "gate_id": "artifact_integrity_gate",
+                    "pass": True,
+                    "status": "pass",
+                    "threshold": {"equals": 0},
+                    "observed_value": 0,
+                    "rationale": "ok",
+                }
+            ],
+        },
+        "promotion_decision_report": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "decision": "fallback_only_promotable",
+            "evidence": {"failed_gate_ids": []},
+            "justification": "all gates passed in fallback mode",
+        },
+        "trust_signal_summary": {
+            "run_id": "run_h",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "confidence_discipline_score": 1.0,
+            "contradiction_handling_score": 1.0,
+            "unresolved_item_discipline_score": 1.0,
+            "agenda_quality_score": 1.0,
+            "mode_parity_confidence": 1.0,
+            "benchmark_reliability_summary": {"pass_rate": 1.0},
+        },
     }
+    experiment_artifacts = build_experiment_artifacts(
+        run_id="run_h",
+        selected_claim_ledger=base["final_result"]["selected_claim_ledger"],
+        evidence_gap_records=[],
+        carryover_unresolved_items=[],
+        reused_prior_run_items={"source_run_ids": ["run_prev"]},
+        prior_run_memory_snapshots=[],
+        agenda_items=generated["agenda_items"]["items"],
+        benchmark_results={},
+        acceptance_gate_results={},
+        top_k=5,
+    )
+    for payload in experiment_artifacts.values():
+        payload["artifact_schema_version"] = SCHEMA_VERSION
+    base.update(experiment_artifacts)
     base.update(generated)
     return base
 

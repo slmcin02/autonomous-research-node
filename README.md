@@ -224,6 +224,17 @@ RUN_ID=<run_id> make validate-agenda-artifacts
 LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-agenda-runs
 ```
 
+Generate / inspect / validate experiment-registry artifacts:
+
+```bash
+RUN_ID=<run_id> make generate-experiment-registry
+RUN_ID=<run_id> make inspect-experiment-registry
+RUN_ID=<run_id> make inspect-experiment-items
+RUN_ID=<run_id> make inspect-experiment-queue
+RUN_ID=<run_id> make validate-experiment-artifacts
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-experiment-bundles
+```
+
 Run CI-safe e2e coverage for full fallback research execution:
 
 ```bash
@@ -251,6 +262,12 @@ Each run writes artifacts under `artifacts/runs/<run_id>/`:
 - `persistent_carryover_items.json` (promoted recurring unresolved categories: persistent open problems, repeated low-coverage gaps, repeated contradiction cases)
 - `top_priority_action_queue.json` (bounded top queue for next run execution, default top-5)
 - `program_summary.json` (compact research-program status: unresolved now, deferred set, persistent unresolved, and action queue)
+- `experiment_registry.json` (machine-readable experiment registry index with explicit bounded claim-status ladder)
+- `experiment_items.json` (claim verification/falsification/disambiguation/resolution test items + success/failure criteria + lineage)
+- `claim_status_protocol.json` (per-claim machine-readable status progression protocol using the shared ladder)
+- `upgrade_downgrade_rules.json` (explicit upgrade/downgrade conditions tied to artifact evidence signals)
+- `experiment_queue.json` (bounded top experiment queue for next run execution)
+- `experiment_program_summary.json` (top experiments, upgradeable claims, downgrade-risk claims, persistent unresolved lines, deferred experiments)
 - `final_result.json` (winning hypothesis + revision-aware ranking rationale + rejected alternatives archive)
 - `run_summary.json` (artifact index + reproducibility metadata for run comparisons)
 

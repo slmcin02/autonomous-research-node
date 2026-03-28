@@ -11,6 +11,7 @@
 	generate-mode-capability-manifest validate-adapter-contracts validate-structural-parity inspect-real-mode-readiness compare-modes \
 	inspect-claim-ledger inspect-cross-run-memory generate-cross-run-memory-snapshot validate-cross-run-artifacts \
 	generate-research-agenda inspect-research-agenda inspect-top-action-queue validate-agenda-artifacts compare-agenda-runs \
+	generate-experiment-registry inspect-experiment-registry inspect-experiment-items inspect-experiment-queue validate-experiment-artifacts compare-experiment-bundles \
 	run-benchmark-corpus validate-benchmark-artifacts inspect-promotion-decision compare-benchmark-bundles \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
@@ -213,6 +214,24 @@ validate-agenda-artifacts:
 compare-agenda-runs:
 	python scripts/compare_research_agendas.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
+
+generate-experiment-registry:
+	python scripts/generate_research_agenda.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts} --write
+
+inspect-experiment-registry:
+	python scripts/inspect_experiment_registry.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-experiment-items:
+	python scripts/inspect_experiment_items.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-experiment-queue:
+	python scripts/inspect_experiment_queue.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-experiment-artifacts:
+	python scripts/validate_experiment_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-experiment-bundles:
+	python scripts/compare_experiment_bundles.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 run-benchmark-corpus:
 	python scripts/run_benchmark_corpus.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
