@@ -508,3 +508,28 @@ LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-release-bundles
 ```
 
 New run-level artifacts: `canonical_field_map`, `compatibility_check_report`, `operator_workflow_summary`, and `release_candidate_report`.
+
+## Phase 2P final release sweep commands
+
+Use the bounded smoke matrix to exercise the final local-first release path and emit a machine-readable polish report:
+
+```bash
+# run bounded release smoke matrix (auto-selects/creates a run when RUN_ID is omitted)
+make release-smoke-matrix
+
+# inspect most recent release-polish report (or set REPORT=<path>)
+make inspect-release-polish
+```
+
+Canonical top-level operator aliases are also available for discoverability while preserving existing targets:
+
+```bash
+make run
+RUN_ID=<run_id> make validate
+LEFT_RUN_ID=<run_a> RIGHT_RUN_ID=<run_b> make compare
+RUN_ID=<run_id> make benchmark
+make review
+RUN_ID=<run_id> make promote
+SOURCE_RUN_ID=<run_id> make replay
+RUN_ID=<run_id> make release-status
+```

@@ -26,6 +26,11 @@ def main() -> int:
         "left_run_id": args.left_run_id,
         "right_run_id": args.right_run_id,
         **report,
+        "operator_summary": {
+            "identical": report.get("is_identical", False),
+            "changed_artifact_count": len(report.get("changed_artifacts", [])),
+            "changed_artifacts_preview": report.get("changed_artifacts", [])[:12],
+        },
         "mode_quality_delta": mode_quality_delta(left, right),
         "left_readiness": left.get("real_mode_readiness_report", {}).get("readiness", "unknown"),
         "right_readiness": right.get("real_mode_readiness_report", {}).get("readiness", "unknown"),

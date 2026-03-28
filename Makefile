@@ -18,6 +18,8 @@
 	validate-operator-artifacts compare-operator-bundles \
 	replay-run-bundle validate-bundle-integrity inspect-recovery-report inspect-performance-budget inspect-release-readiness compare-hardening-bundles \
 	release-candidate-audit inspect-release-candidate inspect-compatibility-checks inspect-canonical-field-map inspect-operator-workflow compare-release-bundles \
+	release-smoke-matrix inspect-release-polish \
+	run validate compare benchmark review promote replay release-status \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
@@ -319,3 +321,34 @@ inspect-operator-workflow:
 
 compare-release-bundles:
 	python scripts/operator_tools.py regression --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+release-smoke-matrix:
+	python scripts/release_smoke_matrix.py --artifacts-dir $${ARTIFACTS_DIR:-artifacts} $${RUN_ID:+--run-id $$RUN_ID} $${COMPARE_RUN_ID:+--compare-run-id $$COMPARE_RUN_ID}
+
+inspect-release-polish:
+	python scripts/inspect_release_polish_report.py --artifacts-dir $${ARTIFACTS_DIR:-artifacts} $${REPORT:+--report $$REPORT}
+
+# Canonical operator-facing aliases for final release workflow discoverability.
+run:
+	python scripts/run_research_cycle.py --query "$${QUERY:-What is the causal impact of treatment on outcomes?}" --project-id $${PROJECT_ID:-fallback-wave}
+
+validate:
+	python scripts/validate_run_artifacts.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare:
+	python scripts/compare_research_runs.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+benchmark:
+	python scripts/run_benchmark_corpus.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+review:
+	python scripts/operator_tools.py review --artifacts-dir $${ARTIFACTS_DIR:-artifacts} $${RUN_ID:+--run-id $$RUN_ID}
+
+promote:
+	python scripts/operator_tools.py promotion --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+replay:
+	python scripts/replay_run_bundle.py --source-run-id $${SOURCE_RUN_ID:?set SOURCE_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+release-status:
+	python scripts/operator_tools.py release --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
