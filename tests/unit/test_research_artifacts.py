@@ -84,6 +84,11 @@ def _valid_bundle() -> dict:
         "acceptance_gate_results": "agr",
         "promotion_decision_report": "pdr",
         "trust_signal_summary": "tss",
+        "adversarial_critic_report": "acrpt",
+        "alternate_explanations": "aexp",
+        "anti_self_confirmation_report": "ascr",
+        "adversarial_score_summary": "ass",
+        "winner_survival_report": "wsr",
         "final_result": "k",
         "run_summary": "m",
     }
@@ -150,11 +155,13 @@ def _valid_bundle() -> dict:
             "per_hypothesis_synthesis": [],
             "revision_stage": {
                 "enabled": True,
-                "per_hypothesis_revision": [{
-                    "hypothesis_id": "h1",
-                    "claim_ledger": claim_ledger,
-                    "adjudication": {"verdict": claim_ledger[0]["verdict"]},
-                }],
+                "per_hypothesis_revision": [
+                    {
+                        "hypothesis_id": "h1",
+                        "claim_ledger": claim_ledger,
+                        "adjudication": {"verdict": claim_ledger[0]["verdict"]},
+                    }
+                ],
             },
             "revision_quality_signals": [{"hypothesis_id": "h1", "unresolved_issues_v1": 1, "unresolved_issues_v2": 1}],
             "claims": [{"claim_id": "c1"}],
@@ -170,7 +177,6 @@ def _valid_bundle() -> dict:
             "per_hypothesis_critique": [],
             "revision_rescoring": [],
         },
-
         "evidence_gap_records": {
             "run_id": "run_x",
             "artifact_schema_version": SCHEMA_VERSION,
@@ -388,6 +394,104 @@ def _valid_bundle() -> dict:
             "mode_parity_confidence": 1.0,
             "benchmark_reliability_summary": {"pass_rate": 1.0},
         },
+        "adversarial_critic_report": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "critic_roles": [
+                "contradiction_critic",
+                "alternative_mechanism_critic",
+                "evidence_quality_critic",
+                "overconfidence_critic",
+                "carryover_bias_critic",
+            ],
+            "objection_count": 1,
+            "objections": [
+                {
+                    "objection_id": "h1:obj1",
+                    "critic_role_id": "contradiction_critic",
+                    "target_hypothesis_id": "h1",
+                    "target_claim_ids": [claim_ledger[0]["claim_id"]],
+                    "severity": 0.5,
+                    "status": "unresolved",
+                    "rationale": "r",
+                    "provenance": {},
+                }
+            ],
+        },
+        "alternate_explanations": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "alternate_count": 1,
+            "alternates": [
+                {
+                    "alternate_explanation_id": "alt:h1",
+                    "linked_hypothesis_id": "h1",
+                    "source_type": "previously_ranked_hypothesis",
+                    "rationale": "r",
+                    "driving_claim_ids": [claim_ledger[0]["claim_id"]],
+                    "triggered_by": ["weak_coverage"],
+                    "viability_score": 0.4,
+                    "status": "weak",
+                    "provenance": {},
+                }
+            ],
+        },
+        "anti_self_confirmation_report": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "checks": {
+                "strongest_objection_not_yet_resolved": {
+                    "objection_id": "h1:obj1",
+                    "critic_role_id": "contradiction_critic",
+                    "is_unresolved": True,
+                    "severity": 0.5,
+                },
+                "strongest_alternate_explanation_still_viable": {
+                    "alternate_explanation_id": "alt:h1",
+                    "linked_hypothesis_id": "h1",
+                    "viability_score": 0.4,
+                    "is_viable": True,
+                },
+                "winner_changed_after_adversarial_review": False,
+                "confidence_penalty_applied_due_to_unresolved_pressure": True,
+            },
+            "summary": {
+                "pre_adversarial_winner_hypothesis_id": "h1",
+                "winner_changed": False,
+                "confidence_penalty": 0.1,
+                "self_confirmation_risk": 0.5,
+            },
+        },
+        "adversarial_score_summary": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "formula_version": "adversarial-v1-bounded-transparent",
+            "objection_severity": 0.5,
+            "alternate_explanation_viability": 0.4,
+            "self_confirmation_risk": 0.5,
+            "winner_stability_under_attack": 0.6,
+            "unresolved_objection_count": 1,
+            "confidence_penalty": 0.1,
+            "pre_adversarial_confidence": 0.57,
+            "post_adversarial_confidence": 0.47,
+        },
+        "winner_survival_report": {
+            "run_id": "run_x",
+            "artifact_schema_version": SCHEMA_VERSION,
+            "pre_adversarial_winner_hypothesis_id": "h1",
+            "post_adversarial_winner_hypothesis_id": "h1",
+            "winner_survived": True,
+            "winner_changed_after_adversarial_review": False,
+            "confidence_reduced": True,
+            "confidence_penalty": 0.1,
+            "objections_raised": [
+                {"objection_id": "h1:obj1", "critic_role_id": "contradiction_critic", "severity": 0.5, "status": "unresolved"}
+            ],
+            "alternate_explanations_considered": [
+                {"alternate_explanation_id": "alt:h1", "linked_hypothesis_id": "h1", "viability_score": 0.4, "status": "weak"}
+            ],
+            "anti_self_confirmation_checks": {"winner_changed_after_adversarial_review": False},
+        },
         "final_result": {
             "run_id": "run_x",
             "claims": [],
@@ -558,3 +662,15 @@ def test_run_summary_includes_reproducibility_metadata(tmp_path: Path) -> None:
     assert run_metadata.get("config_fingerprint")
     assert run_metadata.get("run_fingerprint")
     assert summary.get("epistemic_scorecard")
+
+
+def test_compare_runs_highlights_adversarial_deltas() -> None:
+    left = _valid_bundle()
+    right = _valid_bundle()
+    right["adversarial_score_summary"]["self_confirmation_risk"] = 0.81
+    right["winner_survival_report"]["winner_changed_after_adversarial_review"] = True
+    right["winner_survival_report"]["post_adversarial_winner_hypothesis_id"] = "h1"
+    report = compare_runs_payload(left, right)
+    assert "adversarial_score_summary" in report["changed_artifacts"]
+    highlight = report["highlights"]["adversarial_score_summary"]
+    assert highlight["left_self_confirmation_risk"] != highlight["right_self_confirmation_risk"]

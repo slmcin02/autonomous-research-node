@@ -1,5 +1,6 @@
 from . import (
     adaptive_reasoner,
+    adversarial_reviewer,
     analyst,
     archivist,
     causal_refuter,
@@ -20,6 +21,7 @@ __all__ = [
     "reviser",
     "adaptive_reasoner",
     "selector",
+    "adversarial_reviewer",
     "causal_refuter",
     "formal_verifier",
     "executor",

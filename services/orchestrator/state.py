@@ -70,6 +70,11 @@ class RunState(ModelMixin):
     upgrade_downgrade_rules: list[dict[str, Any]] = list_field()
     experiment_queue: list[dict[str, Any]] = list_field()
     experiment_program_summary: dict[str, Any] = dict_field()
+    adversarial_critic_report: dict[str, Any] = dict_field()
+    alternate_explanations: dict[str, Any] = dict_field()
+    anti_self_confirmation_report: dict[str, Any] = dict_field()
+    adversarial_score_summary: dict[str, Any] = dict_field()
+    winner_survival_report: dict[str, Any] = dict_field()
 
 
 @dataclass
