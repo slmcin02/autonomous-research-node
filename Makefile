@@ -14,6 +14,8 @@
 	generate-experiment-registry inspect-experiment-registry inspect-experiment-items inspect-experiment-queue validate-experiment-artifacts compare-experiment-bundles \
 	run-benchmark-corpus validate-benchmark-artifacts inspect-promotion-decision compare-benchmark-bundles \
 	generate-adversarial-critic-outputs inspect-alternate-explanations inspect-winner-survival-report validate-adversarial-artifacts compare-adversarial-bundles \
+	inspect-run-registry inspect-resumable-runs inspect-review-packets inspect-promotion-execution \
+	validate-operator-artifacts compare-operator-bundles \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
@@ -260,3 +262,21 @@ validate-adversarial-artifacts:
 
 compare-adversarial-bundles:
 	python scripts/compare_adversarial_bundles.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-run-registry:
+	python scripts/operator_tools.py registry --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-resumable-runs:
+	python scripts/operator_tools.py resumable --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-review-packets:
+	python scripts/operator_tools.py review --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-promotion-execution:
+	python scripts/operator_tools.py promotion --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-operator-artifacts:
+	python scripts/operator_tools.py validate --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-operator-bundles:
+	python scripts/operator_tools.py compare --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

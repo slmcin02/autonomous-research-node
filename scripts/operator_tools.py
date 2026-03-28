@@ -1,0 +1,121 @@
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+
+from services.orchestrator.research_artifacts import compare_runs_payload, load_run_artifacts, validate_all_artifacts
+
+
+def _print(payload: dict) -> None:
+    print(json.dumps(payload, indent=2))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Operator control-plane inspection and validation tools")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--artifacts-dir", default="artifacts")
+
+    p_registry = sub.add_parser("registry", parents=[common])
+    p_registry.add_argument("--run-id", default=None)
+
+    p_resumable = sub.add_parser("resumable", parents=[common])
+    p_resumable.add_argument("--run-id", default=None)
+
+    p_review = sub.add_parser("review", parents=[common])
+    p_review.add_argument("--run-id", default=None)
+
+    p_promo = sub.add_parser("promotion", parents=[common])
+    p_promo.add_argument("--run-id", required=True)
+
+    p_validate = sub.add_parser("validate", parents=[common])
+    p_validate.add_argument("--run-id", required=True)
+
+    p_compare = sub.add_parser("compare", parents=[common])
+    p_compare.add_argument("--left-run-id", required=True)
+    p_compare.add_argument("--right-run-id", required=True)
+
+    args = parser.parse_args()
+
+    if args.cmd == "registry":
+        registry_path = Path(args.artifacts_dir) / "run_registry.json"
+        payload = json.loads(registry_path.read_text(encoding="utf-8")) if registry_path.exists() else {"runs": []}
+        if args.run_id:
+            payload = {**payload, "runs": [row for row in payload.get("runs", []) if row.get("run_id") == args.run_id]}
+        _print(payload)
+        return 0
+
+    if args.cmd == "resumable":
+        if args.run_id:
+            artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
+            _print({"run_id": args.run_id, "resumability_report": artifacts.get("resumability_report", {})})
+            return 0
+        registry_path = Path(args.artifacts_dir) / "run_registry.json"
+        payload = json.loads(registry_path.read_text(encoding="utf-8")) if registry_path.exists() else {"runs": []}
+        resumable = [row for row in payload.get("runs", []) if row.get("resumability_status") == "resumable"]
+        _print({"count": len(resumable), "runs": resumable})
+        return 0
+
+    if args.cmd == "review":
+        if args.run_id:
+            artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
+            _print({"run_id": args.run_id, "review_packet": artifacts.get("review_packet", {})})
+            return 0
+        queue_path = Path(args.artifacts_dir) / "review_queue.json"
+        payload = json.loads(queue_path.read_text(encoding="utf-8")) if queue_path.exists() else {"items": []}
+        _print(payload)
+        return 0
+
+    if args.cmd == "promotion":
+        artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
+        _print(
+            {
+                "run_id": args.run_id,
+                "promotion_decision_report": artifacts.get("promotion_decision_report", {}),
+                "promotion_execution_report": artifacts.get("promotion_execution_report", {}),
+            }
+        )
+        return 0
+
+    if args.cmd == "validate":
+        artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
+        errors = validate_all_artifacts(artifacts)
+        _print({"run_id": args.run_id, "ok": not errors, "errors": [{"artifact": e.artifact, "message": e.message} for e in errors]})
+        return 0 if not errors else 1
+
+    if args.cmd == "compare":
+        left = load_run_artifacts(args.artifacts_dir, args.left_run_id)
+        right = load_run_artifacts(args.artifacts_dir, args.right_run_id)
+        base = compare_runs_payload(left, right)
+        registry_path = Path(args.artifacts_dir) / "run_registry.json"
+        registry = json.loads(registry_path.read_text(encoding="utf-8")) if registry_path.exists() else {"runs": []}
+        reg_map = {row.get("run_id"): row for row in registry.get("runs", []) if isinstance(row, dict)}
+        left_row = reg_map.get(args.left_run_id, {})
+        right_row = reg_map.get(args.right_run_id, {})
+        base["operator_differences"] = {
+            "lifecycle_state": {"left": left_row.get("lifecycle_state"), "right": right_row.get("lifecycle_state")},
+            "review_status": {"left": left_row.get("review_status"), "right": right_row.get("review_status")},
+            "resumability_status": {"left": left_row.get("resumability_status"), "right": right_row.get("resumability_status")},
+            "promotion_execution_status": {
+                "left": left_row.get("promotion_execution_status"),
+                "right": right_row.get("promotion_execution_status"),
+            },
+            "newly_blocked": bool(left_row.get("lifecycle_state") != "blocked" and right_row.get("lifecycle_state") == "blocked"),
+            "newly_promotable": bool(
+                left_row.get("promotion_decision") not in {"promotable", "fallback_only_promotable"}
+                and right_row.get("promotion_decision") in {"promotable", "fallback_only_promotable"}
+            ),
+        }
+        _print(base)
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

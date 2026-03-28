@@ -24,6 +24,14 @@ from services.orchestrator.mode_parity import (
     evaluate_adapter_contracts,
     mode_quality_delta,
 )
+from services.orchestrator.operator_control import (
+    build_operator_summary,
+    build_promotion_execution_report,
+    build_resumability_report,
+    build_review_packet,
+    lifecycle_from_reports,
+    update_run_registry,
+)
 from services.orchestrator.research_agenda import build_research_program_artifacts
 from services.orchestrator.research_artifacts import (
     artifact_versions,
@@ -102,6 +110,13 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "anti_self_confirmation_report": f"{artifacts_dir}/runs/{state.run_id}/anti_self_confirmation_report.json",
         "adversarial_score_summary": f"{artifacts_dir}/runs/{state.run_id}/adversarial_score_summary.json",
         "winner_survival_report": f"{artifacts_dir}/runs/{state.run_id}/winner_survival_report.json",
+        "run_registry": f"{artifacts_dir}/run_registry.json",
+        "lifecycle_transition_log": f"{artifacts_dir}/runs/{state.run_id}/lifecycle_transition_log.json",
+        "resumability_report": f"{artifacts_dir}/runs/{state.run_id}/resumability_report.json",
+        "review_queue": f"{artifacts_dir}/review_queue.json",
+        "review_packet": f"{artifacts_dir}/runs/{state.run_id}/review_packet.json",
+        "promotion_execution_report": f"{artifacts_dir}/runs/{state.run_id}/promotion_execution_report.json",
+        "operator_summary": f"{artifacts_dir}/operator_summary.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
     }
@@ -344,6 +359,43 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     )
     promotion_decision_report["artifact_schema_version"] = state.run_metadata.get("artifact_schema_version")
 
+    resumability_report = build_resumability_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        continuation_source_run_id=state.continuation_source_run_id,
+        resumed_stages=list(state.resumed_stages),
+        skipped_stages=list(state.skipped_stages),
+        reused_artifacts=list(state.reused_artifacts),
+        continuation_rationale=state.continuation_rationale,
+    )
+    review_packet = build_review_packet(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        promotion_decision_report=promotion_decision_report,
+        acceptance_gate_results=acceptance_gate_results,
+        adversarial_critic_report=state.adversarial_critic_report,
+        alternate_explanations=state.alternate_explanations,
+        adversarial_score_summary=state.adversarial_score_summary,
+        experiment_queue=state.experiment_queue,
+    )
+    promotion_execution_report = build_promotion_execution_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        promotion_decision_report=promotion_decision_report,
+        review_packet=review_packet,
+        review_outcome=state.review_outcome,
+    )
+    lifecycle_transition_log, final_lifecycle_state = lifecycle_from_reports(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        promotion_execution_report=promotion_execution_report,
+        review_packet=review_packet,
+        resumability_report=resumability_report,
+        mode_label=mode_capability_manifest.get("mode_label", "unknown"),
+    )
+    state.lifecycle_state = final_lifecycle_state
+    state.promotion_execution_status = promotion_execution_report.get("execution_status")
+
     summary = {
         "run_id": state.run_id,
         "archive_id": archive_id,
@@ -379,6 +431,10 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "acceptance_gate_results": acceptance_gate_results,
         "promotion_decision_report": promotion_decision_report,
         "trust_signal_summary": trust_signal_summary,
+        "lifecycle_transition_log": lifecycle_transition_log,
+        "resumability_report": resumability_report,
+        "review_packet": review_packet,
+        "promotion_execution_report": promotion_execution_report,
     }
     validate_or_raise(
         {
@@ -453,6 +509,21 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "anti_self_confirmation_report": state.anti_self_confirmation_report,
             "adversarial_score_summary": state.adversarial_score_summary,
             "winner_survival_report": state.winner_survival_report,
+            "run_registry": {"run_id": state.run_id, "runs": []},
+            "lifecycle_transition_log": lifecycle_transition_log,
+            "resumability_report": resumability_report,
+            "review_queue": {"run_id": state.run_id, "items": []},
+            "review_packet": review_packet,
+            "promotion_execution_report": promotion_execution_report,
+            "operator_summary": {
+                "total_runs": 0,
+                "active_runs": [],
+                "resumable_runs": [],
+                "awaiting_review": [],
+                "promotable_runs": [],
+                "blocked_runs": [],
+                "promoted_runs": [],
+            },
             "final_result": final_result,
             "run_summary": summary,
         }
@@ -647,6 +718,59 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     state.artifact_paths["winner_survival_report"] = write_run_artifact(
         artifacts_dir, state.run_id, "winner_survival_report", state.winner_survival_report
     )
+    run_registry_row = {
+        "run_id": state.run_id,
+        "project_id": state.project_id,
+        "query": state.user_query,
+        "lifecycle_state": final_lifecycle_state,
+        "lifecycle_reason": lifecycle_transition_log.get("transitions", [{}])[-1].get("reason"),
+        "mode_label": mode_capability_manifest.get("mode_label", "unknown"),
+        "promotion_decision": promotion_decision_report.get("decision"),
+        "review_status": review_packet.get("review_status"),
+        "resumability_status": resumability_report.get("resumability_status"),
+        "promotion_execution_status": promotion_execution_report.get("execution_status"),
+        "promotion_constraint": ",".join(promotion_execution_report.get("constraints", [])) or None,
+        "artifact_bundle_locations": dict(state.artifact_paths),
+        "parent_run_lineage": (
+            [state.continuation_source_run_id]
+            if state.continuation_source_run_id
+            else list((state.reused_prior_run_items or {}).get("source_run_ids", []))
+        ),
+    }
+    run_registry_payload = update_run_registry(artifacts_dir=artifacts_dir, run_row=run_registry_row)
+    review_queue_payload = {
+        "schema": "review-queue-v1",
+        "generated_at_utc": now_iso(),
+        "items": [
+            {
+                "run_id": row.get("run_id"),
+                "review_status": row.get("review_status"),
+                "promotion_decision": row.get("promotion_decision"),
+                "lifecycle_state": row.get("lifecycle_state"),
+            }
+            for row in run_registry_payload.get("runs", [])
+            if row.get("review_status") == "queued"
+        ],
+    }
+    operator_summary_payload = build_operator_summary(run_registry_payload)
+
+    state.artifact_paths["lifecycle_transition_log"] = write_run_artifact(
+        artifacts_dir, state.run_id, "lifecycle_transition_log", lifecycle_transition_log
+    )
+    state.artifact_paths["resumability_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "resumability_report", resumability_report
+    )
+    state.artifact_paths["review_packet"] = write_run_artifact(artifacts_dir, state.run_id, "review_packet", review_packet)
+    state.artifact_paths["promotion_execution_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "promotion_execution_report", promotion_execution_report
+    )
+    Path(artifacts_dir).mkdir(parents=True, exist_ok=True)
+    Path(artifacts_dir, "review_queue.json").write_text(json.dumps(review_queue_payload, indent=2), encoding="utf-8")
+    Path(artifacts_dir, "operator_summary.json").write_text(json.dumps(operator_summary_payload, indent=2), encoding="utf-8")
+    state.artifact_paths["run_registry"] = str(Path(artifacts_dir, "run_registry.json"))
+    state.artifact_paths["review_queue"] = str(Path(artifacts_dir, "review_queue.json"))
+    state.artifact_paths["operator_summary"] = str(Path(artifacts_dir, "operator_summary.json"))
+
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
     summary["artifact_paths"] = {**state.artifact_paths, "run_summary": expected_artifact_paths["run_summary"]}
     state.artifact_paths["run_summary"] = write_run_artifact(artifacts_dir, state.run_id, "run_summary", summary)

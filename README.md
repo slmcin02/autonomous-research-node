@@ -442,3 +442,29 @@ Regression checks are designed to make it obvious when:
 - `POST /tools/execute`
 - `GET /health`
 - `GET /diagnostics/runtime`
+
+## Operator control plane (phase 2M lifecycle/review/promotion execution)
+
+This wave adds explicit machine-readable operator artifacts for run lifecycle, resumability, review queueing, and promotion execution. Lifecycle states are bounded (`created`, `running`, `paused`, `resumable`, `completed`, `review_required`, `promotable`, `promoted`, `blocked`, `archived`) and transitions are written to `lifecycle_transition_log.json` per run.
+
+Key commands:
+
+```bash
+# inspect global run registry
+make inspect-run-registry
+
+# inspect resumability set (or a single run with scripts/operator_tools.py resumable --run-id <run_id>)
+make inspect-resumable-runs
+
+# inspect review queue (or per-run review packet with scripts/operator_tools.py review --run-id <run_id>)
+make inspect-review-packets
+
+# inspect promotion execution report for one run
+RUN_ID=<run_id> make inspect-promotion-execution
+
+# validate full operator/lifecycle artifact bundle for one run
+RUN_ID=<run_id> make validate-operator-artifacts
+
+# compare operator bundles between runs
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-operator-bundles
+```

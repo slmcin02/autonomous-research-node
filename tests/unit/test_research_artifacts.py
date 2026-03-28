@@ -89,6 +89,13 @@ def _valid_bundle() -> dict:
         "anti_self_confirmation_report": "ascr",
         "adversarial_score_summary": "ass",
         "winner_survival_report": "wsr",
+        "run_registry": "rr",
+        "lifecycle_transition_log": "ltl",
+        "resumability_report": "rsr",
+        "review_queue": "rq",
+        "review_packet": "rp",
+        "promotion_execution_report": "per",
+        "operator_summary": "ops",
         "final_result": "k",
         "run_summary": "m",
     }
@@ -552,6 +559,96 @@ def _valid_bundle() -> dict:
             "epistemic_scorecard": scorecard,
             "adaptive_reasoning_summary": {"stop_rules_fired": []},
         },
+    }
+    bundle["run_registry"] = {
+        "schema": "operator-run-registry-v1",
+        "generated_at_utc": "2026-03-01T00:00:00+00:00",
+        "runs": [
+            {
+                "run_id": "run_x",
+                "project_id": "proj",
+                "query": "q",
+                "lifecycle_state": "archived",
+                "lifecycle_reason": "artifacts persisted",
+                "mode_label": "fallback",
+                "promotion_decision": "fallback_only_promotable",
+                "review_status": "not_required",
+                "resumability_status": "resumable",
+                "promotion_execution_status": "promoted_fallback_only",
+                "promotion_constraint": "fallback_only",
+                "artifact_bundle_locations": {},
+                "parent_run_lineage": ["run_prev"],
+            }
+        ],
+    }
+    bundle["lifecycle_transition_log"] = {
+        "run_id": "run_x",
+        "artifact_schema_version": SCHEMA_VERSION,
+        "mode_label": "fallback",
+        "states": ["created", "running", "completed", "promotable", "promoted", "resumable", "archived"],
+        "transitions": [
+            {"from_state": "created", "to_state": "running", "reason": "start", "timestamp_utc": "2026-03-01T00:00:00+00:00"},
+            {"from_state": "running", "to_state": "completed", "reason": "done", "timestamp_utc": "2026-03-01T00:00:01+00:00"},
+            {"from_state": "completed", "to_state": "promotable", "reason": "decision", "timestamp_utc": "2026-03-01T00:00:02+00:00"},
+            {"from_state": "promotable", "to_state": "promoted", "reason": "executed", "timestamp_utc": "2026-03-01T00:00:03+00:00"},
+            {"from_state": "promoted", "to_state": "resumable", "reason": "reuse", "timestamp_utc": "2026-03-01T00:00:04+00:00"},
+            {"from_state": "resumable", "to_state": "archived", "reason": "persisted", "timestamp_utc": "2026-03-01T00:00:05+00:00"},
+        ],
+        "current_state": "archived",
+    }
+    bundle["resumability_report"] = {
+        "run_id": "run_x",
+        "artifact_schema_version": SCHEMA_VERSION,
+        "resumable": True,
+        "resumability_status": "resumable",
+        "continuation_source_run_id": "run_prev",
+        "resumed_stages": ["retriever"],
+        "skipped_stages": ["planner"],
+        "reused_artifacts": ["cross_run_memory_snapshot"],
+        "continuation_rationale": "reuse prior evidence",
+        "deterministic_reuse_rule": "explicit",
+    }
+    bundle["review_queue"] = {"schema": "review-queue-v1", "items": []}
+    bundle["review_packet"] = {
+        "run_id": "run_x",
+        "artifact_schema_version": SCHEMA_VERSION,
+        "review_required": False,
+        "review_status": "not_required",
+        "failed_gates": [],
+        "unresolved_adversarial_objections": [],
+        "promotion_blockers": [],
+        "open_experiment_items": [],
+        "confidence_penalties": {"confidence_penalty": 0.1, "post_adversarial_confidence": 0.7},
+        "strongest_viable_alternate_explanations": [],
+        "allowed_review_outcomes": ["approve_for_promotion"],
+        "suggested_review_outcome": "approve_for_promotion",
+    }
+    bundle["promotion_execution_report"] = {
+        "run_id": "run_x",
+        "artifact_schema_version": SCHEMA_VERSION,
+        "promotion_decision": "fallback_only_promotable",
+        "review_outcome": "approve_fallback_only",
+        "executed": True,
+        "execution_status": "promoted_fallback_only",
+        "constraints": ["fallback_only"],
+        "rationale": "fallback promotion",
+        "evidence": {
+            "promotion_decision_report_status": "fallback_only_promotable",
+            "review_required": False,
+            "failed_gates": [],
+            "promotion_blockers": [],
+        },
+    }
+    bundle["operator_summary"] = {
+        "schema": "operator-summary-v1",
+        "generated_at_utc": "2026-03-01T00:00:00+00:00",
+        "total_runs": 1,
+        "active_runs": [],
+        "resumable_runs": [{"run_id": "run_x"}],
+        "awaiting_review": [],
+        "promotable_runs": [{"run_id": "run_x"}],
+        "blocked_runs": [],
+        "promoted_runs": [{"run_id": "run_x"}],
     }
     experiment_artifacts = build_experiment_artifacts(
         run_id="run_x",

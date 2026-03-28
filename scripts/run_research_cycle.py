@@ -26,6 +26,10 @@ def main() -> int:
     parser.add_argument("--seed-text", default=DEFAULT_TEXT)
     parser.add_argument("--bootstrap-prior-run-ids", default="", help="Comma-separated prior run IDs to bootstrap from")
     parser.add_argument("--bootstrap-limit", type=int, default=3)
+    parser.add_argument("--continue-from-run-id", default=None)
+    parser.add_argument("--resume-stages", default="", help="Comma-separated stage names resumed in continuation mode")
+    parser.add_argument("--continuation-rationale", default=None)
+    parser.add_argument("--review-outcome", default=None)
     args = parser.parse_args()
 
     ingest_result = ingest_documents(
@@ -41,12 +45,17 @@ def main() -> int:
         )
     )
     prior_run_ids = [item.strip() for item in args.bootstrap_prior_run_ids.split(",") if item.strip()]
+    resumed_stages = [item.strip() for item in args.resume_stages.split(",") if item.strip()]
     run = create_run(
         RunRequest(
             query=args.query,
             project_id=args.project_id,
             prior_run_ids=prior_run_ids,
             bootstrap_limit=max(1, args.bootstrap_limit),
+            continue_from_run_id=args.continue_from_run_id,
+            resume_stages=resumed_stages,
+            continuation_rationale=args.continuation_rationale,
+            review_outcome=args.review_outcome,
         )
     )
     state = get_run(run["run_id"])
@@ -62,6 +71,8 @@ def main() -> int:
         "artifact_paths": state.get("artifact_paths", {}),
         "reused_prior_run_items": state.get("reused_prior_run_items", {}),
         "carryover_unresolved_items": state.get("carryover_unresolved_items", []),
+        "lifecycle_state": state.get("lifecycle_state"),
+        "promotion_execution_status": state.get("promotion_execution_status"),
     }
     print(json.dumps(payload, indent=2))
     return 0
