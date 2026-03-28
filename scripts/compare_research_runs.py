@@ -31,6 +31,30 @@ def main() -> int:
         "right_readiness": right.get("real_mode_readiness_report", {}).get("readiness", "unknown"),
         "left_parity_status": left.get("structural_parity_report", {}).get("status", "unknown"),
         "right_parity_status": right.get("structural_parity_report", {}).get("status", "unknown"),
+        "replay_outcome_compare": {
+            "left": left.get("replay_report", {}).get("replay_status"),
+            "right": right.get("replay_report", {}).get("replay_status"),
+        },
+        "recovery_outcome_compare": {
+            "left": left.get("recovery_report", {}).get("failure_modes", []),
+            "right": right.get("recovery_report", {}).get("failure_modes", []),
+        },
+        "bundle_manifest_compare": {
+            "left_tracked": left.get("artifact_bundle_manifest", {}).get("tracked_count"),
+            "right_tracked": right.get("artifact_bundle_manifest", {}).get("tracked_count"),
+        },
+        "schema_version_compare": {
+            "left_registry": len(left.get("schema_version_registry", {}).get("registry", [])),
+            "right_registry": len(right.get("schema_version_registry", {}).get("registry", [])),
+        },
+        "performance_budget_compare": {
+            "left_flags": left.get("performance_budget_report", {}).get("budget_flags", {}),
+            "right_flags": right.get("performance_budget_report", {}).get("budget_flags", {}),
+        },
+        "release_readiness_compare": {
+            "left": left.get("release_readiness_report", {}).get("release_status"),
+            "right": right.get("release_readiness_report", {}).get("release_status"),
+        },
         "benchmark_bundle_compare": compare_benchmark_bundles(
             {
                 "run_id": args.left_run_id,

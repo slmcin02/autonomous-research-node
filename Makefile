@@ -16,6 +16,7 @@
 	generate-adversarial-critic-outputs inspect-alternate-explanations inspect-winner-survival-report validate-adversarial-artifacts compare-adversarial-bundles \
 	inspect-run-registry inspect-resumable-runs inspect-review-packets inspect-promotion-execution \
 	validate-operator-artifacts compare-operator-bundles \
+	replay-run-bundle validate-bundle-integrity inspect-recovery-report inspect-performance-budget inspect-release-readiness compare-hardening-bundles \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
@@ -280,3 +281,22 @@ validate-operator-artifacts:
 
 compare-operator-bundles:
 	python scripts/operator_tools.py compare --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+
+replay-run-bundle:
+	python scripts/replay_run_bundle.py --source-run-id $${SOURCE_RUN_ID:?set SOURCE_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+validate-bundle-integrity:
+	python scripts/validate_bundle_integrity.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-recovery-report:
+	python scripts/inspect_hardening_reports.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --report recovery --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-performance-budget:
+	python scripts/inspect_hardening_reports.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --report performance --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-release-readiness:
+	python scripts/inspect_hardening_reports.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --report release --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-hardening-bundles:
+	python scripts/compare_research_runs.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

@@ -468,3 +468,17 @@ RUN_ID=<run_id> make validate-operator-artifacts
 # compare operator bundles between runs
 LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-operator-bundles
 ```
+
+
+## Phase 2N hardening commands
+
+- Replay a run bundle deterministically:
+  - `python scripts/replay_run_bundle.py --source-run-id <run_id> --artifacts-dir artifacts`
+- Validate bundle integrity from manifest:
+  - `python scripts/validate_bundle_integrity.py --run-id <run_id> --artifacts-dir artifacts`
+- Inspect hardening reports:
+  - `python scripts/inspect_hardening_reports.py --run-id <run_id> --report recovery --artifacts-dir artifacts`
+  - `python scripts/inspect_hardening_reports.py --run-id <run_id> --report performance --artifacts-dir artifacts`
+  - `python scripts/inspect_hardening_reports.py --run-id <run_id> --report release --artifacts-dir artifacts`
+
+Each run now emits `replay_report`, `recovery_report`, `artifact_bundle_manifest`, `schema_version_registry`, `performance_budget_report`, and `release_readiness_report` artifacts with explicit schema/version and lineage metadata.

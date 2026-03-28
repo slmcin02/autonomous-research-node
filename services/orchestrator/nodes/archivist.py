@@ -1,4 +1,5 @@
 import json
+import time
 from pathlib import Path
 
 from services.config import get_settings
@@ -17,6 +18,15 @@ from services.orchestrator.cross_run_memory import (
     map_carryover_unresolved_items,
 )
 from services.orchestrator.experiment_registry import build_experiment_artifacts
+from services.orchestrator.hardening import (
+    build_artifact_bundle_manifest,
+    build_performance_budget_report,
+    build_recovery_report,
+    build_release_readiness_report,
+    build_replay_report,
+    build_schema_version_registry,
+    evaluate_manifest_integrity,
+)
 from services.orchestrator.mode_parity import (
     build_mode_capability_manifest,
     build_real_mode_readiness_report,
@@ -119,6 +129,12 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "operator_summary": f"{artifacts_dir}/operator_summary.json",
         "final_result": f"{artifacts_dir}/runs/{state.run_id}/final_result.json",
         "run_summary": f"{artifacts_dir}/runs/{state.run_id}/run_summary.json",
+        "replay_report": f"{artifacts_dir}/runs/{state.run_id}/replay_report.json",
+        "recovery_report": f"{artifacts_dir}/runs/{state.run_id}/recovery_report.json",
+        "artifact_bundle_manifest": f"{artifacts_dir}/runs/{state.run_id}/artifact_bundle_manifest.json",
+        "schema_version_registry": f"{artifacts_dir}/runs/{state.run_id}/schema_version_registry.json",
+        "performance_budget_report": f"{artifacts_dir}/runs/{state.run_id}/performance_budget_report.json",
+        "release_readiness_report": f"{artifacts_dir}/runs/{state.run_id}/release_readiness_report.json",
     }
     hypotheses_artifact = {
         "run_id": state.run_id,
@@ -526,6 +542,80 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             },
             "final_result": final_result,
             "run_summary": summary,
+            "replay_report": {
+                "source_run_id": state.continuation_source_run_id or state.run_id,
+                "replay_run_id": state.run_id,
+                "replay_status": "replay_not_requested",
+                "matched_artifacts": [],
+                "drifted_artifacts": [],
+                "replay_rationale": "no replay invocation requested for this run",
+            },
+            "recovery_report": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "failure_modes": ["completed_without_interruption"],
+                "recoverable_components": [],
+                "resumed_components": list(state.resumed_stages),
+                "regenerated_components": [*state.node_progress, "archivist"],
+                "missing_artifacts": [],
+                "recovery_summary": {
+                    "what_failed": [],
+                    "what_was_recoverable": [],
+                    "what_was_resumed": list(state.resumed_stages),
+                    "what_was_regenerated": [*state.node_progress, "archivist"],
+                },
+            },
+            "artifact_bundle_manifest": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "artifacts": [
+                    {
+                        "artifact_name": "placeholder",
+                        "path": "",
+                        "schema_version": None,
+                        "created_at_utc": now_iso(),
+                        "size_bytes": 0,
+                        "sha256": None,
+                        "required": False,
+                        "lineage": {},
+                        "exists": False,
+                    }
+                ],
+                "required_count": 0,
+                "tracked_count": 1,
+            },
+            "schema_version_registry": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "required_artifacts": ["final_result"],
+                "optional_artifacts": [],
+                "registry": [
+                    {
+                        "artifact_name": "final_result",
+                        "schema_version": state.run_metadata.get("artifact_schema_version"),
+                        "required": True,
+                    }
+                ],
+            },
+            "performance_budget_report": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "node_count": len(state.node_progress),
+                "rounds_run": int(state.adaptive_reasoning_summary.get("rounds_run", 0) or 0),
+                "evidence_count": len(state.evidence_package.get("evidence", [])),
+                "artifact_count": len(expected_artifact_paths),
+                "artifact_bundle_size_bytes": 0,
+                "budget_limits": {},
+                "budget_flags": {},
+            },
+            "release_readiness_report": {
+                "run_id": state.run_id,
+                "artifact_schema_version": state.run_metadata.get("artifact_schema_version"),
+                "release_status": "release_candidate_only",
+                "unresolved_blockers": [],
+                "warnings": [],
+                "replay_status": "replay_not_requested",
+            },
         }
     )
 
@@ -774,6 +864,101 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     state.artifact_paths["final_result"] = write_run_artifact(artifacts_dir, state.run_id, "final_result", final_result)
     summary["artifact_paths"] = {**state.artifact_paths, "run_summary": expected_artifact_paths["run_summary"]}
     state.artifact_paths["run_summary"] = write_run_artifact(artifacts_dir, state.run_id, "run_summary", summary)
+
+    validation_time_ms = 0
+
+    registry_required = [
+        name
+        for name in artifact_versions().keys()
+        if name not in {"artifact_bundle_manifest", "release_readiness_report"}
+    ]
+    schema_registry = build_schema_version_registry(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        artifact_versions=artifact_versions(),
+        required_artifacts=registry_required,
+        optional_artifacts=["artifact_bundle_manifest", "release_readiness_report"],
+    )
+    state.artifact_paths["schema_version_registry"] = write_run_artifact(
+        artifacts_dir, state.run_id, "schema_version_registry", schema_registry
+    )
+
+    replay_report = build_replay_report(
+        source_run_id=state.continuation_source_run_id or state.run_id,
+        replay_run_id=state.run_id,
+        compared_artifacts=["hypotheses", "evidence_package", "synthesis", "final_result"],
+        source_artifacts={},
+        replay_artifacts={},
+        blocked_reason="replay not requested for this run",
+    )
+    state.artifact_paths["replay_report"] = write_run_artifact(artifacts_dir, state.run_id, "replay_report", replay_report)
+
+    recovery_report = build_recovery_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        node_progress=[*state.node_progress, "archivist"],
+        resumability_report=resumability_report,
+        run_summary=summary,
+    )
+    state.artifact_paths["recovery_report"] = write_run_artifact(artifacts_dir, state.run_id, "recovery_report", recovery_report)
+
+    performance_budget_report = build_performance_budget_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        node_progress=[*state.node_progress, "archivist"],
+        adaptive_reasoning_summary=state.adaptive_reasoning_summary,
+        evidence_count=len(state.evidence_package.get("evidence", [])),
+        artifact_paths=state.artifact_paths,
+        replay_time_ms=replay_report.get("replay_time_ms"),
+        validation_time_ms=validation_time_ms,
+    )
+    state.artifact_paths["performance_budget_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "performance_budget_report", performance_budget_report
+    )
+
+    bundle_manifest = build_artifact_bundle_manifest(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        artifact_paths={**state.artifact_paths, "artifact_bundle_manifest": expected_artifact_paths["artifact_bundle_manifest"]},
+        schema_registry=schema_registry,
+        lineage={
+            "source_run_id": state.continuation_source_run_id,
+            "bootstrap_source_run_ids": list((state.reused_prior_run_items or {}).get("source_run_ids", [])),
+        },
+    )
+    state.artifact_paths["artifact_bundle_manifest"] = write_run_artifact(
+        artifacts_dir, state.run_id, "artifact_bundle_manifest", bundle_manifest
+    )
+    manifest_integrity = evaluate_manifest_integrity(bundle_manifest)
+
+    release_readiness_report = build_release_readiness_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        integrity_ok=manifest_integrity.get("ok", False),
+        benchmark_health=("healthy" if benchmark_results.get("pass_rate", 0) >= 0.7 else "degraded"),
+        operator_state=final_lifecycle_state,
+        replay_status=replay_report.get("replay_status", "replay_blocked"),
+        recovery_report=recovery_report,
+        schema_registry_ok=True,
+        unresolved_blockers=list(manifest_integrity.get("missing_required_artifacts", [])) + list(
+            manifest_integrity.get("checksum_mismatch_artifacts", [])
+        ),
+    )
+    state.artifact_paths["release_readiness_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "release_readiness_report", release_readiness_report
+    )
+
+    summary["artifact_paths"] = dict(state.artifact_paths)
+    state.artifact_paths["run_summary"] = write_run_artifact(artifacts_dir, state.run_id, "run_summary", summary)
+
+    validation_started = time.perf_counter()
+    validate_or_raise(load_run_artifacts(artifacts_dir, state.run_id))
+    validation_time_ms = int((time.perf_counter() - validation_started) * 1000)
+    performance_budget_report["validation_time_ms"] = validation_time_ms
+    state.artifact_paths["performance_budget_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "performance_budget_report", performance_budget_report
+    )
+
     state.node_progress.append("archivist")
 
     file = out_dir / f"{archive_id}.json"
