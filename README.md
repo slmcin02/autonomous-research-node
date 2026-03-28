@@ -482,3 +482,29 @@ LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-operator-bundles
   - `python scripts/inspect_hardening_reports.py --run-id <run_id> --report release --artifacts-dir artifacts`
 
 Each run now emits `replay_report`, `recovery_report`, `artifact_bundle_manifest`, `schema_version_registry`, `performance_budget_report`, and `release_readiness_report` artifacts with explicit schema/version and lineage metadata.
+
+## Phase 2O release-candidate audit commands
+
+Final-wave artifacts add canonicalization and compatibility visibility without removing fallback defaults.
+
+```bash
+# generate final release-candidate artifacts for one run
+RUN_ID=<run_id> make release-candidate-audit
+
+# inspect final release-candidate status and dimensions
+RUN_ID=<run_id> make inspect-release-candidate
+
+# inspect compatibility/migration checks
+RUN_ID=<run_id> make inspect-compatibility-checks
+
+# inspect canonical field mappings used to collapse redundant semantics
+RUN_ID=<run_id> make inspect-canonical-field-map
+
+# inspect operator workflow summary (run/validate/review/promote/replay/release readiness)
+RUN_ID=<run_id> make inspect-operator-workflow
+
+# canonical regression compare for operator/release bundles
+LEFT_RUN_ID=<run_id_a> RIGHT_RUN_ID=<run_id_b> make compare-release-bundles
+```
+
+New run-level artifacts: `canonical_field_map`, `compatibility_check_report`, `operator_workflow_summary`, and `release_candidate_report`.

@@ -17,6 +17,7 @@
 	inspect-run-registry inspect-resumable-runs inspect-review-packets inspect-promotion-execution \
 	validate-operator-artifacts compare-operator-bundles \
 	replay-run-bundle validate-bundle-integrity inspect-recovery-report inspect-performance-budget inspect-release-readiness compare-hardening-bundles \
+	release-candidate-audit inspect-release-candidate inspect-compatibility-checks inspect-canonical-field-map inspect-operator-workflow compare-release-bundles \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
 
@@ -300,3 +301,21 @@ inspect-release-readiness:
 
 compare-hardening-bundles:
 	python scripts/compare_research_runs.py --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+release-candidate-audit:
+	python scripts/release_candidate_audit.py --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-release-candidate:
+	python scripts/operator_tools.py release --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-compatibility-checks:
+	python scripts/operator_tools.py compatibility --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-canonical-field-map:
+	python scripts/operator_tools.py canonical-map --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-operator-workflow:
+	python scripts/operator_tools.py workflow --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+compare-release-bundles:
+	python scripts/operator_tools.py regression --left-run-id $${LEFT_RUN_ID:?set LEFT_RUN_ID=<run_id>} --right-run-id $${RIGHT_RUN_ID:?set RIGHT_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

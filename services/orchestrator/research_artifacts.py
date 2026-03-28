@@ -72,6 +72,10 @@ EXPECTED_ARTIFACTS = (
     "schema_version_registry",
     "performance_budget_report",
     "release_readiness_report",
+    "canonical_field_map",
+    "compatibility_check_report",
+    "operator_workflow_summary",
+    "release_candidate_report",
 )
 VERDICTS = {"supported", "mixed", "unresolved", "unsupported"}
 HARDENING_ARTIFACTS = {
@@ -81,6 +85,10 @@ HARDENING_ARTIFACTS = {
     "schema_version_registry",
     "performance_budget_report",
     "release_readiness_report",
+    "canonical_field_map",
+    "compatibility_check_report",
+    "operator_workflow_summary",
+    "release_candidate_report",
 }
 
 AGENDA_ACTIONS = {
@@ -1167,6 +1175,71 @@ def validate_release_readiness_report(payload: dict[str, Any]) -> list[str]:
         errors.append("warnings must be a list")
     return errors
 
+
+def validate_canonical_field_map(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    rows = payload.get("field_mappings")
+    if not isinstance(rows, list) or not rows:
+        errors.append("field_mappings must be a non-empty list")
+        return errors
+    for idx, row in enumerate(rows):
+        if not isinstance(row, dict):
+            errors.append(f"field_mappings[{idx}] must be an object")
+            continue
+        for field in ("concept", "canonical_field", "aliases"):
+            if field not in row:
+                errors.append(f"field_mappings[{idx}] missing {field}")
+        if not isinstance(row.get("aliases"), list):
+            errors.append(f"field_mappings[{idx}].aliases must be a list")
+    return errors
+
+
+def validate_compatibility_check_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if payload.get("compatibility_result") not in {"compatible", "incompatible"}:
+        errors.append("compatibility_result must be compatible or incompatible")
+    checks = payload.get("checks")
+    if not isinstance(checks, list) or not checks:
+        errors.append("checks must be a non-empty list")
+        return errors
+    for idx, row in enumerate(checks):
+        if not isinstance(row, dict):
+            errors.append(f"checks[{idx}] must be an object")
+            continue
+        if row.get("status") not in {"pass", "fail"}:
+            errors.append(f"checks[{idx}].status must be pass or fail")
+    return errors
+
+
+def validate_operator_workflow_summary(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    steps = payload.get("workflow_steps")
+    if not isinstance(steps, list) or not steps:
+        errors.append("workflow_steps must be a non-empty list")
+    if payload.get("workflow_health") not in {"ready", "blocked"}:
+        errors.append("workflow_health must be ready or blocked")
+    return errors
+
+
+def validate_release_candidate_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if payload.get("release_candidate_status") not in {
+        "world_class_release_candidate",
+        "strong_release_candidate_with_warnings",
+        "not_yet_release_candidate",
+    }:
+        errors.append(
+            "release_candidate_status must be one of "
+            "world_class_release_candidate/strong_release_candidate_with_warnings/not_yet_release_candidate"
+        )
+    if not isinstance(payload.get("dimensions"), dict):
+        errors.append("dimensions must be a dict")
+    if not isinstance(payload.get("warnings"), list):
+        errors.append("warnings must be a list")
+    if not isinstance(payload.get("blockers"), list):
+        errors.append("blockers must be a list")
+    return errors
+
 def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     validators = {
         "hypotheses": validate_hypotheses,
@@ -1223,6 +1296,10 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "schema_version_registry": validate_schema_version_registry,
         "performance_budget_report": validate_performance_budget_report,
         "release_readiness_report": validate_release_readiness_report,
+        "canonical_field_map": validate_canonical_field_map,
+        "compatibility_check_report": validate_compatibility_check_report,
+        "operator_workflow_summary": validate_operator_workflow_summary,
+        "release_candidate_report": validate_release_candidate_report,
     }
     errors: list[ValidationErrorDetail] = []
     for name, validator in validators.items():
@@ -1763,6 +1840,36 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
     if isinstance(available.get("release_readiness_report"), dict):
         if available.get("release_readiness_report", {}).get("run_id") != available.get("final_result", {}).get("run_id"):
             errors.append(ValidationErrorDetail(artifact="release_readiness_report", message="run_id must match final_result"))
+    if isinstance(available.get("release_candidate_report"), dict):
+        release_report = available.get("release_candidate_report", {})
+        if release_report.get("run_id") != available.get("final_result", {}).get("run_id"):
+            errors.append(ValidationErrorDetail(artifact="release_candidate_report", message="run_id must match final_result"))
+        if release_report.get("release_candidate_status") == "world_class_release_candidate" and release_report.get("blockers"):
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="release_candidate_report",
+                    message="world_class_release_candidate must not include blockers",
+                )
+            )
+    canonical = available.get("canonical_field_map", {})
+    if isinstance(canonical, dict):
+        mapped = {row.get("concept") for row in canonical.get("field_mappings", []) if isinstance(row, dict)}
+        if "confidence" in mapped and not isinstance(available.get("final_result", {}).get("epistemic_scorecard"), dict):
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="canonical_field_map",
+                    message="confidence mapping requires final_result.epistemic_scorecard",
+                )
+            )
+    compatibility = available.get("compatibility_check_report", {})
+    if isinstance(compatibility, dict) and compatibility.get("compatibility_result") == "incompatible":
+        if available.get("release_candidate_report", {}).get("release_candidate_status") == "world_class_release_candidate":
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="release_candidate_report",
+                    message="world_class_release_candidate requires compatible compatibility_check_report",
+                )
+            )
 
     lineage_replay_source = available.get("replay_report", {}).get("source_run_id")
     if lineage_replay_source and lineage_replay_source != available.get("replay_report", {}).get("replay_run_id"):
@@ -2277,5 +2384,37 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_release_status": right_payload.get("release_status"),
             "left_blockers": left_payload.get("unresolved_blockers", []),
             "right_blockers": right_payload.get("unresolved_blockers", []),
+        }
+    if artifact == "canonical_field_map":
+        left_rows = left_payload.get("field_mappings", [])
+        right_rows = right_payload.get("field_mappings", [])
+        return {
+            "left_count": len(left_rows),
+            "right_count": len(right_rows),
+            "concepts_left": sorted([row.get("concept") for row in left_rows if isinstance(row, dict)]),
+            "concepts_right": sorted([row.get("concept") for row in right_rows if isinstance(row, dict)]),
+        }
+    if artifact == "compatibility_check_report":
+        return {
+            "left_result": left_payload.get("compatibility_result"),
+            "right_result": right_payload.get("compatibility_result"),
+            "left_fail_checks": len([row for row in left_payload.get("checks", []) if row.get("status") == "fail"]),
+            "right_fail_checks": len([row for row in right_payload.get("checks", []) if row.get("status") == "fail"]),
+        }
+    if artifact == "operator_workflow_summary":
+        return {
+            "left_workflow_health": left_payload.get("workflow_health"),
+            "right_workflow_health": right_payload.get("workflow_health"),
+            "left_steps": left_payload.get("workflow_steps", []),
+            "right_steps": right_payload.get("workflow_steps", []),
+        }
+    if artifact == "release_candidate_report":
+        return {
+            "left_status": left_payload.get("release_candidate_status"),
+            "right_status": right_payload.get("release_candidate_status"),
+            "left_blockers": left_payload.get("blockers", []),
+            "right_blockers": right_payload.get("blockers", []),
+            "left_warnings": left_payload.get("warnings", []),
+            "right_warnings": right_payload.get("warnings", []),
         }
     return {}

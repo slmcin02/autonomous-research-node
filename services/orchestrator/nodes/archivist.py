@@ -20,8 +20,12 @@ from services.orchestrator.cross_run_memory import (
 from services.orchestrator.experiment_registry import build_experiment_artifacts
 from services.orchestrator.hardening import (
     build_artifact_bundle_manifest,
+    build_canonical_field_map,
+    build_compatibility_check_report,
+    build_operator_workflow_summary,
     build_performance_budget_report,
     build_recovery_report,
+    build_release_candidate_report,
     build_release_readiness_report,
     build_replay_report,
     build_schema_version_registry,
@@ -135,6 +139,10 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "schema_version_registry": f"{artifacts_dir}/runs/{state.run_id}/schema_version_registry.json",
         "performance_budget_report": f"{artifacts_dir}/runs/{state.run_id}/performance_budget_report.json",
         "release_readiness_report": f"{artifacts_dir}/runs/{state.run_id}/release_readiness_report.json",
+        "canonical_field_map": f"{artifacts_dir}/runs/{state.run_id}/canonical_field_map.json",
+        "compatibility_check_report": f"{artifacts_dir}/runs/{state.run_id}/compatibility_check_report.json",
+        "operator_workflow_summary": f"{artifacts_dir}/runs/{state.run_id}/operator_workflow_summary.json",
+        "release_candidate_report": f"{artifacts_dir}/runs/{state.run_id}/release_candidate_report.json",
     }
     hypotheses_artifact = {
         "run_id": state.run_id,
@@ -946,6 +954,47 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     )
     state.artifact_paths["release_readiness_report"] = write_run_artifact(
         artifacts_dir, state.run_id, "release_readiness_report", release_readiness_report
+    )
+    canonical_field_map = build_canonical_field_map(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+    )
+    state.artifact_paths["canonical_field_map"] = write_run_artifact(
+        artifacts_dir, state.run_id, "canonical_field_map", canonical_field_map
+    )
+    compatibility_check_report = build_compatibility_check_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        artifacts=load_run_artifacts(artifacts_dir, state.run_id),
+    )
+    state.artifact_paths["compatibility_check_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "compatibility_check_report", compatibility_check_report
+    )
+    operator_workflow_summary = build_operator_workflow_summary(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        lifecycle_transition_log=lifecycle_transition_log,
+        review_packet=review_packet,
+        promotion_execution_report=promotion_execution_report,
+        replay_report=replay_report,
+        release_readiness_report=release_readiness_report,
+    )
+    state.artifact_paths["operator_workflow_summary"] = write_run_artifact(
+        artifacts_dir, state.run_id, "operator_workflow_summary", operator_workflow_summary
+    )
+    release_candidate_report = build_release_candidate_report(
+        run_id=state.run_id,
+        artifact_schema_version=state.run_metadata.get("artifact_schema_version"),
+        release_readiness_report=release_readiness_report,
+        compatibility_check_report=compatibility_check_report,
+        operator_workflow_summary=operator_workflow_summary,
+        benchmark_results=benchmark_results,
+        adversarial_score_summary=state.adversarial_score_summary,
+        replay_report=replay_report,
+        canonical_field_map=canonical_field_map,
+    )
+    state.artifact_paths["release_candidate_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "release_candidate_report", release_candidate_report
     )
 
     summary["artifact_paths"] = dict(state.artifact_paths)

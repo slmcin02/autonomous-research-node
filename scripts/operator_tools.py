@@ -30,15 +30,27 @@ def main() -> int:
     p_review = sub.add_parser("review", parents=[common])
     p_review.add_argument("--run-id", default=None)
 
-    p_promo = sub.add_parser("promotion", parents=[common])
+    p_promo = sub.add_parser("promotion", parents=[common], aliases=["promote"])
     p_promo.add_argument("--run-id", required=True)
 
-    p_validate = sub.add_parser("validate", parents=[common])
+    p_validate = sub.add_parser("validate", parents=[common], aliases=["check"])
     p_validate.add_argument("--run-id", required=True)
 
-    p_compare = sub.add_parser("compare", parents=[common])
+    p_compare = sub.add_parser("compare", parents=[common], aliases=["regression"])
     p_compare.add_argument("--left-run-id", required=True)
     p_compare.add_argument("--right-run-id", required=True)
+
+    p_release = sub.add_parser("release", parents=[common], aliases=["inspect-release"])
+    p_release.add_argument("--run-id", required=True)
+
+    p_compat = sub.add_parser("compatibility", parents=[common], aliases=["inspect-compatibility"])
+    p_compat.add_argument("--run-id", required=True)
+
+    p_canon = sub.add_parser("canonical-map", parents=[common], aliases=["inspect-canonical"])
+    p_canon.add_argument("--run-id", required=True)
+
+    p_workflow = sub.add_parser("workflow", parents=[common], aliases=["inspect-workflow"])
+    p_workflow.add_argument("--run-id", required=True)
 
     args = parser.parse_args()
 
@@ -71,7 +83,7 @@ def main() -> int:
         _print(payload)
         return 0
 
-    if args.cmd == "promotion":
+    if args.cmd in {"promotion", "promote"}:
         artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
         _print(
             {
@@ -82,13 +94,13 @@ def main() -> int:
         )
         return 0
 
-    if args.cmd == "validate":
+    if args.cmd in {"validate", "check"}:
         artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
         errors = validate_all_artifacts(artifacts)
         _print({"run_id": args.run_id, "ok": not errors, "errors": [{"artifact": e.artifact, "message": e.message} for e in errors]})
         return 0 if not errors else 1
 
-    if args.cmd == "compare":
+    if args.cmd in {"compare", "regression"}:
         left = load_run_artifacts(args.artifacts_dir, args.left_run_id)
         right = load_run_artifacts(args.artifacts_dir, args.right_run_id)
         base = compare_runs_payload(left, right)
@@ -112,6 +124,26 @@ def main() -> int:
             ),
         }
         _print(base)
+        return 0
+
+    if args.cmd in {"release", "inspect-release"}:
+        artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
+        _print({"run_id": args.run_id, "release_candidate_report": artifacts.get("release_candidate_report", {})})
+        return 0
+
+    if args.cmd in {"compatibility", "inspect-compatibility"}:
+        artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
+        _print({"run_id": args.run_id, "compatibility_check_report": artifacts.get("compatibility_check_report", {})})
+        return 0
+
+    if args.cmd in {"canonical-map", "inspect-canonical"}:
+        artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
+        _print({"run_id": args.run_id, "canonical_field_map": artifacts.get("canonical_field_map", {})})
+        return 0
+
+    if args.cmd in {"workflow", "inspect-workflow"}:
+        artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
+        _print({"run_id": args.run_id, "operator_workflow_summary": artifacts.get("operator_workflow_summary", {})})
         return 0
 
     return 1
