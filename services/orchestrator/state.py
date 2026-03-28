@@ -54,6 +54,14 @@ class RunState(ModelMixin):
     adaptive_reasoning_summary: dict[str, Any] = dict_field()
     bootstrap_prior_run_ids: list[str] = list_field()
     bootstrap_limit: int = 3
+    continuation_source_run_id: str | None = None
+    continuation_rationale: str | None = None
+    resumed_stages: list[str] = list_field()
+    skipped_stages: list[str] = list_field()
+    reused_artifacts: list[str] = list_field()
+    review_outcome: str | None = None
+    lifecycle_state: str | None = None
+    promotion_execution_status: str | None = None
     prior_run_memory_snapshots: list[dict[str, Any]] = list_field()
     reused_prior_run_items: dict[str, Any] = dict_field()
     carryover_unresolved_items: list[dict[str, Any]] = list_field()
@@ -113,6 +121,10 @@ class RunRequest(ModelMixin):
     project_id: str | None = None
     prior_run_ids: list[str] = list_field()
     bootstrap_limit: int = 3
+    continue_from_run_id: str | None = None
+    resume_stages: list[str] = list_field()
+    continuation_rationale: str | None = None
+    review_outcome: str | None = None
 
 
 @dataclass

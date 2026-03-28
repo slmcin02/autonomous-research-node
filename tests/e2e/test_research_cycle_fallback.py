@@ -88,6 +88,10 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     agenda = json.loads(Path(artifact_paths["research_agenda"]).read_text(encoding="utf-8"))
     queue = json.loads(Path(artifact_paths["top_priority_action_queue"]).read_text(encoding="utf-8"))
     promotion = json.loads(Path(artifact_paths["promotion_decision_report"]).read_text(encoding="utf-8"))
+    lifecycle = json.loads(Path(artifact_paths["lifecycle_transition_log"]).read_text(encoding="utf-8"))
+    resumability = json.loads(Path(artifact_paths["resumability_report"]).read_text(encoding="utf-8"))
+    review_packet = json.loads(Path(artifact_paths["review_packet"]).read_text(encoding="utf-8"))
+    promotion_execution = json.loads(Path(artifact_paths["promotion_execution_report"]).read_text(encoding="utf-8"))
     assert isinstance(final_result.get("selected_claim_ledger"), list)
     assert final_result.get("epistemic_scorecard", {}).get("selected_claim_verdicts") is not None
     assert isinstance(final_result.get("adaptive_reasoning_summary"), dict)
@@ -96,3 +100,7 @@ def test_full_fallback_research_cycle_emits_artifacts(tmp_path: Path):
     assert isinstance(agenda.get("agenda_item_ids"), list)
     assert isinstance(queue.get("queue"), list)
     assert promotion.get("decision")
+    assert lifecycle.get("current_state")
+    assert isinstance(resumability.get("reused_artifacts"), list)
+    assert review_packet.get("review_status")
+    assert promotion_execution.get("execution_status")

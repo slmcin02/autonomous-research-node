@@ -57,6 +57,13 @@ EXPECTED_ARTIFACTS = (
     "anti_self_confirmation_report",
     "adversarial_score_summary",
     "winner_survival_report",
+    "run_registry",
+    "lifecycle_transition_log",
+    "resumability_report",
+    "review_queue",
+    "review_packet",
+    "promotion_execution_report",
+    "operator_summary",
     "final_result",
     "run_summary",
 )
@@ -956,6 +963,107 @@ def validate_winner_survival_report(payload: dict[str, Any]) -> list[str]:
     return errors
 
 
+
+
+def validate_run_registry(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(payload.get("runs"), list):
+        errors.append("runs must be a list")
+        return errors
+    required = {
+        "run_id",
+        "project_id",
+        "query",
+        "lifecycle_state",
+        "mode_label",
+        "promotion_decision",
+        "review_status",
+        "resumability_status",
+        "artifact_bundle_locations",
+        "parent_run_lineage",
+    }
+    for idx, row in enumerate(payload.get("runs", [])):
+        if not isinstance(row, dict):
+            errors.append(f"runs[{idx}] must be an object")
+            continue
+        missing = sorted(field for field in required if field not in row)
+        if missing:
+            errors.append(f"runs[{idx}] missing fields: {', '.join(missing)}")
+    return errors
+
+
+def validate_lifecycle_transition_log(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    transitions = payload.get("transitions")
+    if not isinstance(transitions, list) or not transitions:
+        errors.append("transitions must be a non-empty list")
+        return errors
+    for idx, row in enumerate(transitions):
+        if not isinstance(row, dict):
+            errors.append(f"transitions[{idx}] must be an object")
+            continue
+        for field in ("from_state", "to_state", "reason", "timestamp_utc"):
+            if not row.get(field):
+                errors.append(f"transitions[{idx}] missing {field}")
+    return errors
+
+
+def validate_resumability_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("resumable"), bool):
+        errors.append("resumable must be a bool")
+    for field in ("resumed_stages", "skipped_stages", "reused_artifacts"):
+        if not isinstance(payload.get(field), list):
+            errors.append(f"{field} must be a list")
+    return errors
+
+
+def validate_review_queue(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(payload.get("items"), list):
+        errors.append("items must be a list")
+    return errors
+
+
+def validate_review_packet(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("failed_gates"), list):
+        errors.append("failed_gates must be a list")
+    if not isinstance(payload.get("unresolved_adversarial_objections"), list):
+        errors.append("unresolved_adversarial_objections must be a list")
+    if not isinstance(payload.get("promotion_blockers"), list):
+        errors.append("promotion_blockers must be a list")
+    return errors
+
+
+def validate_promotion_execution_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("executed"), bool):
+        errors.append("executed must be a bool")
+    if not payload.get("execution_status"):
+        errors.append("missing execution_status")
+    if not isinstance(payload.get("constraints"), list):
+        errors.append("constraints must be a list")
+    if not isinstance(payload.get("evidence"), dict):
+        errors.append("evidence must be a dict")
+    return errors
+
+
+def validate_operator_summary(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    for field in ("active_runs", "resumable_runs", "awaiting_review", "promotable_runs", "blocked_runs", "promoted_runs"):
+        if not isinstance(payload.get(field), list):
+            errors.append(f"{field} must be a list")
+    return errors
+
 def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     validators = {
         "hypotheses": validate_hypotheses,
@@ -997,6 +1105,13 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "anti_self_confirmation_report": validate_anti_self_confirmation_report,
         "adversarial_score_summary": validate_adversarial_score_summary,
         "winner_survival_report": validate_winner_survival_report,
+        "run_registry": validate_run_registry,
+        "lifecycle_transition_log": validate_lifecycle_transition_log,
+        "resumability_report": validate_resumability_report,
+        "review_queue": validate_review_queue,
+        "review_packet": validate_review_packet,
+        "promotion_execution_report": validate_promotion_execution_report,
+        "operator_summary": validate_operator_summary,
         "final_result": validate_final_result,
         "run_summary": validate_run_summary,
     }
@@ -1017,7 +1132,7 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
     available = {name: payload for name, payload in artifacts.items() if isinstance(payload, dict)}
     if len(available) != len(EXPECTED_ARTIFACTS):
         return errors
-    run_ids = {payload.get("run_id") for payload in available.values()}
+    run_ids = {payload.get("run_id") for payload in available.values() if payload.get("run_id")}
     if len(run_ids) != 1:
         errors.append(ValidationErrorDetail(artifact="bundle", message="run_id mismatch across artifacts"))
     schema_versions = {
@@ -1451,6 +1566,37 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
         )
 
     promotion_evidence = available["promotion_decision_report"].get("evidence", {})
+    execution = available["promotion_execution_report"]
+    if execution.get("promotion_decision") != available["promotion_decision_report"].get("decision"):
+        errors.append(ValidationErrorDetail(artifact="promotion_execution_report", message="promotion decision mismatch"))
+    review_status = available["review_packet"].get("review_status")
+    lifecycle_state = available["lifecycle_transition_log"].get("current_state")
+    if review_status == "queued" and lifecycle_state not in {"archived", "review_required", "blocked", "resumable"}:
+        errors.append(
+            ValidationErrorDetail(
+                artifact="lifecycle_transition_log",
+                message="queued review requires review-related lifecycle state",
+            )
+        )
+    continuation_source = available["resumability_report"].get("continuation_source_run_id")
+    if continuation_source:
+        lineage_union = {
+            lineage
+            for r in available["run_registry"].get("runs", [])
+            if isinstance(r, dict)
+            for lineage in r.get("parent_run_lineage", [])
+        }
+        if continuation_source not in lineage_union:
+            errors.append(ValidationErrorDetail(artifact="run_registry", message="continuation source missing from parent lineage"))
+    registry_rows = {row.get("run_id"): row for row in available["run_registry"].get("runs", []) if isinstance(row, dict)}
+    row = registry_rows.get(available["final_result"].get("run_id"))
+    if row:
+        if row.get("promotion_decision") != available["promotion_decision_report"].get("decision"):
+            errors.append(ValidationErrorDetail(artifact="run_registry", message="registry promotion_decision mismatch"))
+        if row.get("resumability_status") != available["resumability_report"].get("resumability_status"):
+            errors.append(ValidationErrorDetail(artifact="run_registry", message="registry resumability_status mismatch"))
+    if available["resumability_report"].get("resumable") and not available["resumability_report"].get("reused_artifacts"):
+        errors.append(ValidationErrorDetail(artifact="resumability_report", message="resumable true requires reused_artifacts"))
     decision_failed = set(promotion_evidence.get("failed_gate_ids", [])) if isinstance(promotion_evidence, dict) else set()
     if decision_failed and decision_failed != failed_gate_ids:
         errors.append(
@@ -1475,7 +1621,10 @@ def load_run_artifacts(artifacts_dir: str, run_id: str) -> dict[str, dict[str, A
     run_dir = Path(artifacts_dir) / "runs" / run_id
     artifacts: dict[str, dict[str, Any]] = {}
     for name in EXPECTED_ARTIFACTS:
-        file = run_dir / f"{name}.json"
+        if name in {"run_registry", "review_queue", "operator_summary"}:
+            file = Path(artifacts_dir) / f"{name}.json"
+        else:
+            file = run_dir / f"{name}.json"
         if file.exists():
             artifacts[name] = json.loads(file.read_text(encoding="utf-8"))
     return artifacts
@@ -1877,5 +2026,37 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_selected_hypothesis_id": right_payload.get("selected_hypothesis_id"),
             "left_verdicts": [h.get("hypothesis_adjudication", {}).get("verdict") for h in left_payload.get("hypotheses", [])],
             "right_verdicts": [h.get("hypothesis_adjudication", {}).get("verdict") for h in right_payload.get("hypotheses", [])],
+        }
+    if artifact == "lifecycle_transition_log":
+        return {
+            "left_state": left_payload.get("current_state"),
+            "right_state": right_payload.get("current_state"),
+            "left_transition_count": len(left_payload.get("transitions", [])),
+            "right_transition_count": len(right_payload.get("transitions", [])),
+        }
+    if artifact == "review_queue":
+        left_ids = {row.get("run_id") for row in left_payload.get("items", []) if isinstance(row, dict)}
+        right_ids = {row.get("run_id") for row in right_payload.get("items", []) if isinstance(row, dict)}
+        return {"newly_queued": sorted(right_ids - left_ids), "cleared_from_queue": sorted(left_ids - right_ids)}
+    if artifact == "resumability_report":
+        return {
+            "left_resumable": left_payload.get("resumable"),
+            "right_resumable": right_payload.get("resumable"),
+            "left_source": left_payload.get("continuation_source_run_id"),
+            "right_source": right_payload.get("continuation_source_run_id"),
+        }
+    if artifact == "promotion_execution_report":
+        return {
+            "left_status": left_payload.get("execution_status"),
+            "right_status": right_payload.get("execution_status"),
+            "left_executed": left_payload.get("executed"),
+            "right_executed": right_payload.get("executed"),
+        }
+    if artifact == "operator_summary":
+        return {
+            "left_blocked": len(left_payload.get("blocked_runs", [])),
+            "right_blocked": len(right_payload.get("blocked_runs", [])),
+            "left_promotable": len(left_payload.get("promotable_runs", [])),
+            "right_promotable": len(right_payload.get("promotable_runs", [])),
         }
     return {}
