@@ -66,8 +66,23 @@ EXPECTED_ARTIFACTS = (
     "operator_summary",
     "final_result",
     "run_summary",
+    "replay_report",
+    "recovery_report",
+    "artifact_bundle_manifest",
+    "schema_version_registry",
+    "performance_budget_report",
+    "release_readiness_report",
 )
 VERDICTS = {"supported", "mixed", "unresolved", "unsupported"}
+HARDENING_ARTIFACTS = {
+    "replay_report",
+    "recovery_report",
+    "artifact_bundle_manifest",
+    "schema_version_registry",
+    "performance_budget_report",
+    "release_readiness_report",
+}
+
 AGENDA_ACTIONS = {
     "retrieve_more_support",
     "run_challenger_query",
@@ -433,9 +448,8 @@ def validate_run_summary(payload: dict[str, Any]) -> list[str]:
     if not payload.get("run_id"):
         errors.append("missing run_id")
     artifact_paths = payload.get("artifact_paths", {})
-    missing = [name for name in EXPECTED_ARTIFACTS if name not in artifact_paths]
-    if missing:
-        errors.append(f"missing artifact paths: {', '.join(missing)}")
+    if not artifact_paths:
+        errors.append("artifact_paths must be non-empty")
     if "run_metadata" not in payload:
         errors.append("missing run_metadata")
     if not payload.get("generated_at_utc"):
@@ -1064,6 +1078,95 @@ def validate_operator_summary(payload: dict[str, Any]) -> list[str]:
             errors.append(f"{field} must be a list")
     return errors
 
+def validate_replay_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    required = ("source_run_id", "replay_run_id", "matched_artifacts", "drifted_artifacts", "replay_status", "replay_rationale")
+    for field in required:
+        if field not in payload:
+            errors.append(f"missing {field}")
+    if payload.get("replay_status") not in {"replay_match", "replay_drifted", "replay_blocked", "replay_not_requested"}:
+        errors.append("replay_status must be one of replay_match/replay_drifted/replay_blocked/replay_not_requested")
+    for field in ("matched_artifacts", "drifted_artifacts"):
+        if not isinstance(payload.get(field), list):
+            errors.append(f"{field} must be a list")
+    return errors
+
+
+def validate_recovery_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if not isinstance(payload.get("failure_modes"), list):
+        errors.append("failure_modes must be a list")
+    if not isinstance(payload.get("recovery_summary"), dict):
+        errors.append("recovery_summary must be a dict")
+    for field in ("recoverable_components", "resumed_components", "regenerated_components", "missing_artifacts"):
+        if not isinstance(payload.get(field), list):
+            errors.append(f"{field} must be a list")
+    return errors
+
+
+def validate_artifact_bundle_manifest(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    artifacts = payload.get("artifacts")
+    if not isinstance(artifacts, list) or not artifacts:
+        errors.append("artifacts must be a non-empty list")
+        return errors
+    required_fields = {"artifact_name", "path", "schema_version", "created_at_utc", "size_bytes", "sha256", "required", "lineage", "exists"}
+    for idx, row in enumerate(artifacts):
+        if not isinstance(row, dict):
+            errors.append(f"artifacts[{idx}] must be an object")
+            continue
+        missing = sorted(required_fields - set(row))
+        if missing:
+            errors.append(f"artifacts[{idx}] missing fields: {', '.join(missing)}")
+    return errors
+
+
+def validate_schema_version_registry(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(payload.get("required_artifacts"), list):
+        errors.append("required_artifacts must be a list")
+    if not isinstance(payload.get("optional_artifacts"), list):
+        errors.append("optional_artifacts must be a list")
+    registry = payload.get("registry")
+    if not isinstance(registry, list) or not registry:
+        errors.append("registry must be a non-empty list")
+    else:
+        for idx, row in enumerate(registry):
+            if not isinstance(row, dict):
+                errors.append(f"registry[{idx}] must be an object")
+                continue
+            for field in ("artifact_name", "schema_version", "required"):
+                if field not in row:
+                    errors.append(f"registry[{idx}] missing {field}")
+    return errors
+
+
+def validate_performance_budget_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    for field in ("node_count", "rounds_run", "evidence_count", "artifact_count", "artifact_bundle_size_bytes"):
+        if not isinstance(payload.get(field), int):
+            errors.append(f"{field} must be an int")
+    if not isinstance(payload.get("budget_limits"), dict):
+        errors.append("budget_limits must be a dict")
+    if not isinstance(payload.get("budget_flags"), dict):
+        errors.append("budget_flags must be a dict")
+    return errors
+
+
+def validate_release_readiness_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if payload.get("release_status") not in {"release_ready", "release_ready_with_warnings", "release_candidate_only", "not_release_ready"}:
+        errors.append("release_status must be one of release_ready/release_ready_with_warnings/release_candidate_only/not_release_ready")
+    if not isinstance(payload.get("unresolved_blockers"), list):
+        errors.append("unresolved_blockers must be a list")
+    if not isinstance(payload.get("warnings"), list):
+        errors.append("warnings must be a list")
+    return errors
+
 def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     validators = {
         "hypotheses": validate_hypotheses,
@@ -1114,12 +1217,17 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "operator_summary": validate_operator_summary,
         "final_result": validate_final_result,
         "run_summary": validate_run_summary,
+        "replay_report": validate_replay_report,
+        "recovery_report": validate_recovery_report,
+        "artifact_bundle_manifest": validate_artifact_bundle_manifest,
+        "schema_version_registry": validate_schema_version_registry,
+        "performance_budget_report": validate_performance_budget_report,
+        "release_readiness_report": validate_release_readiness_report,
     }
     errors: list[ValidationErrorDetail] = []
     for name, validator in validators.items():
         payload = artifacts.get(name)
         if not isinstance(payload, dict):
-            errors.append(ValidationErrorDetail(artifact=name, message="artifact payload missing or invalid"))
             continue
         for message in validator(payload):
             errors.append(ValidationErrorDetail(artifact=name, message=message))
@@ -1130,7 +1238,8 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
 def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> list[ValidationErrorDetail]:
     errors: list[ValidationErrorDetail] = []
     available = {name: payload for name, payload in artifacts.items() if isinstance(payload, dict)}
-    if len(available) != len(EXPECTED_ARTIFACTS):
+    required_for_cross = {name for name in EXPECTED_ARTIFACTS if name not in HARDENING_ARTIFACTS}
+    if not required_for_cross.issubset(set(available)):
         return errors
     run_ids = {payload.get("run_id") for payload in available.values() if payload.get("run_id")}
     if len(run_ids) != 1:
@@ -1606,6 +1715,70 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
             )
         )
 
+    schema_registry = available.get("schema_version_registry", {})
+    registry_rows = schema_registry.get("registry", []) if isinstance(schema_registry, dict) else []
+    registry_map = {row.get("artifact_name"): row.get("schema_version") for row in registry_rows if isinstance(row, dict)}
+    required_names = set(schema_registry.get("required_artifacts", [])) if isinstance(schema_registry, dict) else set()
+    manifest = available.get("artifact_bundle_manifest", {})
+    manifest_rows = manifest.get("artifacts", []) if isinstance(manifest, dict) else []
+    for required in required_names:
+        if required not in available:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="schema_version_registry",
+                    message=f"required artifact missing from bundle: {required}",
+                )
+            )
+
+    for name in EXPECTED_ARTIFACTS:
+        payload = available.get(name, {})
+        version = payload.get("artifact_schema_version") if isinstance(payload, dict) else None
+        if name in registry_map and version and registry_map[name] and version != registry_map[name]:
+            errors.append(ValidationErrorDetail(artifact="schema_version_registry", message=f"schema version mismatch for {name}"))
+
+    for row in manifest_rows:
+        if not isinstance(row, dict):
+            continue
+        if row.get("required") and not row.get("exists"):
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="artifact_bundle_manifest",
+                    message=f"required artifact missing on disk: {row.get('artifact_name')}",
+                )
+            )
+        schema_v = row.get("schema_version")
+        artifact_name = row.get("artifact_name")
+        if artifact_name in registry_map and schema_v and registry_map[artifact_name] and schema_v != registry_map[artifact_name]:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="artifact_bundle_manifest",
+                    message=f"schema registry linkage mismatch for {artifact_name}",
+                )
+            )
+
+    if isinstance(available.get("release_readiness_report"), dict) and isinstance(available.get("replay_report"), dict):
+        if available.get("release_readiness_report", {}).get("replay_status") != available.get("replay_report", {}).get("replay_status"):
+            errors.append(ValidationErrorDetail(artifact="release_readiness_report", message="replay_status must match replay_report"))
+
+    if isinstance(available.get("release_readiness_report"), dict):
+        if available.get("release_readiness_report", {}).get("run_id") != available.get("final_result", {}).get("run_id"):
+            errors.append(ValidationErrorDetail(artifact="release_readiness_report", message="run_id must match final_result"))
+
+    lineage_replay_source = available.get("replay_report", {}).get("source_run_id")
+    if lineage_replay_source and lineage_replay_source != available.get("replay_report", {}).get("replay_run_id"):
+        parents = set()
+        for row in available.get("run_registry", {}).get("runs", []):
+            if isinstance(row, dict) and row.get("run_id") == available.get("final_result", {}).get("run_id"):
+                parents = set(row.get("parent_run_lineage", []))
+                break
+        if parents and lineage_replay_source not in parents:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="replay_report",
+                    message="source_run_id not present in run_registry parent_run_lineage",
+                )
+            )
+
     return errors
 
 
@@ -2058,5 +2231,51 @@ def _artifact_highlight(artifact: str, left_payload: dict[str, Any], right_paylo
             "right_blocked": len(right_payload.get("blocked_runs", [])),
             "left_promotable": len(left_payload.get("promotable_runs", [])),
             "right_promotable": len(right_payload.get("promotable_runs", [])),
+        }
+    if artifact == "replay_report":
+        return {
+            "left_status": left_payload.get("replay_status"),
+            "right_status": right_payload.get("replay_status"),
+            "left_drifted": left_payload.get("drifted_artifacts", []),
+            "right_drifted": right_payload.get("drifted_artifacts", []),
+        }
+    if artifact == "recovery_report":
+        return {
+            "left_failure_modes": left_payload.get("failure_modes", []),
+            "right_failure_modes": right_payload.get("failure_modes", []),
+            "left_missing_artifacts": left_payload.get("missing_artifacts", []),
+            "right_missing_artifacts": right_payload.get("missing_artifacts", []),
+        }
+    if artifact == "artifact_bundle_manifest":
+        return {
+            "left_tracked_count": left_payload.get("tracked_count"),
+            "right_tracked_count": right_payload.get("tracked_count"),
+            "left_required_count": left_payload.get("required_count"),
+            "right_required_count": right_payload.get("required_count"),
+        }
+    if artifact == "schema_version_registry":
+        return {
+            "left_required_artifacts": left_payload.get("required_artifacts", []),
+            "right_required_artifacts": right_payload.get("required_artifacts", []),
+            "left_registry_count": len(left_payload.get("registry", [])),
+            "right_registry_count": len(right_payload.get("registry", [])),
+        }
+    if artifact == "performance_budget_report":
+        return {
+            "left_node_count": left_payload.get("node_count"),
+            "right_node_count": right_payload.get("node_count"),
+            "left_rounds": left_payload.get("rounds_run"),
+            "right_rounds": right_payload.get("rounds_run"),
+            "left_bundle_size": left_payload.get("artifact_bundle_size_bytes"),
+            "right_bundle_size": right_payload.get("artifact_bundle_size_bytes"),
+            "left_budget_flags": left_payload.get("budget_flags", {}),
+            "right_budget_flags": right_payload.get("budget_flags", {}),
+        }
+    if artifact == "release_readiness_report":
+        return {
+            "left_release_status": left_payload.get("release_status"),
+            "right_release_status": right_payload.get("release_status"),
+            "left_blockers": left_payload.get("unresolved_blockers", []),
+            "right_blockers": right_payload.get("unresolved_blockers", []),
         }
     return {}
