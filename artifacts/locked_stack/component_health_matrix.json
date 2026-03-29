@@ -1,0 +1,182 @@
+[
+  {
+    "component_name": "LangGraph orchestrator",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  },
+  {
+    "component_name": "LanceDB hybrid retrieval",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": true,
+    "current_status": "degraded"
+  },
+  {
+    "component_name": "DuckDB analytics plane",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  },
+  {
+    "component_name": "Graphiti/Falkor temporal graph",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "degraded"
+  },
+  {
+    "component_name": "Mem0 scoped memory",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "degraded"
+  },
+  {
+    "component_name": "Semantic Scholar intake",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  },
+  {
+    "component_name": "OpenAlex intake",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  },
+  {
+    "component_name": "DoWhy",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "partial"
+  },
+  {
+    "component_name": "EconML",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "partial"
+  },
+  {
+    "component_name": "Lean 4 formal verifier",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "partial"
+  },
+  {
+    "component_name": "Leanstral proof assistant",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "optional_missing"
+  },
+  {
+    "component_name": "OpenEvolve",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  },
+  {
+    "component_name": "ShinkaEvolve",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "benchmark_only"
+  },
+  {
+    "component_name": "Qwen3-8B worker",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  },
+  {
+    "component_name": "Qwen3.5-9B branch",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  },
+  {
+    "component_name": "Langfuse observability",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "degraded"
+  },
+  {
+    "component_name": "MCP tool interface layer",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  },
+  {
+    "component_name": "Docker/Open Interpreter bounded execution",
+    "config_present": true,
+    "importable": true,
+    "runtime_reachable": true,
+    "smoke_pass": true,
+    "validation_pass": true,
+    "release_blocking": false,
+    "current_status": "healthy"
+  }
+]

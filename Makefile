@@ -21,7 +21,8 @@
 	release-smoke-matrix inspect-release-polish \
 	run validate compare benchmark review promote replay release-status \
 	eval-fast eval-full eval-regression eval-summary \
-	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs
+	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs \
+	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack
 
 install:
 	python -m pip install -e .[dev]
@@ -352,3 +353,18 @@ replay:
 
 release-status:
 	python scripts/operator_tools.py release --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+
+inspect-stack-contract:
+	python scripts/locked_stack.py inspect-stack-contract
+
+inspect-component-health:
+	python scripts/locked_stack.py inspect-component-health
+
+inspect-cost-governance:
+	python scripts/locked_stack.py inspect-cost-governance
+
+inspect-mcp-health:
+	python scripts/locked_stack.py inspect-mcp-health
+
+validate-locked-stack:
+	python scripts/locked_stack.py validate-locked-stack
