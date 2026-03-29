@@ -43,6 +43,7 @@ def test_release_candidate_artifact_validators_and_statuses() -> None:
         canonical_field_map=canonical,
     )
     assert release["release_candidate_status"] == "world_class_release_candidate"
+    assert workflow["workflow_steps"][-1]["step"] == "release-status"
 
     errors = validate_all_artifacts(
         {
@@ -61,6 +62,21 @@ def test_release_candidate_artifact_validators_and_statuses() -> None:
     }
     filtered = [e for e in errors if e.artifact in expected_artifacts]
     assert not filtered
+
+
+def test_operator_workflow_validate_and_release_status_steps_require_release_readiness_signal() -> None:
+    workflow = build_operator_workflow_summary(
+        run_id="run_x",
+        artifact_schema_version="v1",
+        lifecycle_transition_log={"current_state": "archived"},
+        review_packet={"review_status": "queued"},
+        promotion_execution_report={"execution_status": "promoted"},
+        replay_report={"replay_status": "replay_match"},
+        release_readiness_report={},
+    )
+    steps = {row["step"]: row["status"] for row in workflow["workflow_steps"]}
+    assert steps["validate"] == "missing"
+    assert steps["release-status"] == "missing"
 
 
 def test_release_candidate_compare_highlights() -> None:

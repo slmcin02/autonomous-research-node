@@ -311,6 +311,8 @@ def build_operator_workflow_summary(
     release_readiness_report: dict[str, Any],
 ) -> dict[str, Any]:
     current_state = lifecycle_transition_log.get("current_state", "unknown")
+    release_status = release_readiness_report.get("release_status")
+    validate_completed = bool(release_readiness_report)
     ready_for_review = review_packet.get("review_status") in {"approved", "queued"}
     ready_for_promotion = promotion_execution_report.get("execution_status") in {"promoted", "promoted_fallback_only"}
     replay_ready = replay_report.get("replay_status") in {"replay_match", "replay_drifted"}
@@ -320,13 +322,13 @@ def build_operator_workflow_summary(
         "generated_at_utc": utc_now(),
         "workflow_steps": [
             {"step": "run", "status": "completed" if current_state != "unknown" else "missing"},
-            {"step": "validate", "status": "completed"},
+            {"step": "validate", "status": "completed" if validate_completed else "missing"},
             {"step": "review", "status": "completed" if ready_for_review else "pending"},
             {"step": "promote", "status": "completed" if ready_for_promotion else "pending"},
             {"step": "replay", "status": "completed" if replay_ready else "pending"},
-            {"step": "inspect_release_readiness", "status": "completed"},
+            {"step": "release-status", "status": "completed" if release_status in RELEASE_STATUSES else "missing"},
         ],
-        "workflow_health": "ready" if release_readiness_report.get("release_status") != "not_release_ready" else "blocked",
+        "workflow_health": "ready" if release_status != "not_release_ready" else "blocked",
         "current_lifecycle_state": current_state,
     }
 
