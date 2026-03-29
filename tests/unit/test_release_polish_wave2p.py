@@ -109,6 +109,37 @@ def test_release_smoke_matrix_warns_without_compare_peer(tmp_path: Path) -> None
     assert any("secondary run" in row for row in report["remaining_warnings"])
 
 
+def test_release_smoke_matrix_existing_run_marks_runtime_skipped(tmp_path: Path) -> None:
+    artifacts_dir = tmp_path / "artifacts"
+    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    _write_run_bundle(artifacts_dir, "run_existing", _valid_bundle())
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            "scripts/release_smoke_matrix.py",
+            "--artifacts-dir",
+            str(artifacts_dir),
+            "--run-id",
+            "run_existing",
+            "--compare-run-id",
+            "run_existing",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+
+    report_path = artifacts_dir / "release" / "run_existing-release-polish-report.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    coverage = {row["workflow"]: row for row in report["smoke_matrix_coverage"]}
+    assert coverage["existing_run_bundle"]["status"] == "pass"
+    assert "runtime execution skipped" in coverage["existing_run_bundle"]["details"]
+    assert coverage["compare_runs"]["status"] == "warn"
+    assert "matches run_id" in coverage["compare_runs"]["details"]
+
+
 def test_makefile_includes_final_operator_aliases() -> None:
     makefile = Path("Makefile").read_text(encoding="utf-8")
     for target in (
@@ -124,3 +155,4 @@ def test_makefile_includes_final_operator_aliases() -> None:
         "release-status:",
     ):
         assert target in makefile
+    assert "SOURCE_RUN_ID=<run_id> or RUN_ID=<run_id>" in makefile

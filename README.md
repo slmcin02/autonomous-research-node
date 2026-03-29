@@ -531,5 +531,6 @@ RUN_ID=<run_id> make benchmark
 make review
 RUN_ID=<run_id> make promote
 SOURCE_RUN_ID=<run_id> make replay
+# (or use RUN_ID=<run_id> make replay for consistency with other aliases)
 RUN_ID=<run_id> make release-status
 ```
