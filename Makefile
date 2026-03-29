@@ -348,7 +348,7 @@ promote:
 	python scripts/operator_tools.py promotion --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
 replay:
-	python scripts/replay_run_bundle.py --source-run-id $${SOURCE_RUN_ID:?set SOURCE_RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
+	python scripts/replay_run_bundle.py --source-run-id $${SOURCE_RUN_ID:-$${RUN_ID:?set SOURCE_RUN_ID=<run_id> or RUN_ID=<run_id>}} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}
 
 release-status:
 	python scripts/operator_tools.py release --run-id $${RUN_ID:?set RUN_ID=<run_id>} --artifacts-dir $${ARTIFACTS_DIR:-artifacts}

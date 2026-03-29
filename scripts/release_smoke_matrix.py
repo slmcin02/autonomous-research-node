@@ -195,6 +195,7 @@ def main() -> int:
     parser.add_argument("--output", default=None, help="Optional explicit output path for release-polish JSON report")
     args = parser.parse_args()
 
+    selected_existing_run = bool(args.run_id)
     try:
         run_id = args.run_id or _run_fallback_research(args.project_id)
     except Exception as exc:  # pragma: no cover - defensive CLI fallback
@@ -204,7 +205,7 @@ def main() -> int:
             "passed": 0,
             "failed": 1,
             "warnings": 0,
-            "error": f"fallback research run failed: {exc}",
+            "error": f"{'existing run inspection' if selected_existing_run else 'fallback research run'} failed: {exc}",
         }
         print(json.dumps(payload, indent=2))
         return 1
@@ -213,7 +214,10 @@ def main() -> int:
     artifacts = _ensure_benchmark_governance_artifacts(artifacts_dir=args.artifacts_dir, run_id=run_id, artifacts=artifacts)
 
     checks: list[CheckResult] = []
-    checks.append(CheckResult("fallback_research_run", "pass", f"run_id={run_id}"))
+    if selected_existing_run:
+        checks.append(CheckResult("existing_run_bundle", "pass", f"run_id={run_id} (runtime execution skipped)"))
+    else:
+        checks.append(CheckResult("fallback_research_run", "pass", f"run_id={run_id}"))
 
     validation_errors = validate_all_artifacts(artifacts)
     if validation_errors:
@@ -223,14 +227,17 @@ def main() -> int:
 
     compare_run_id = _best_compare_run_id(artifacts_dir=args.artifacts_dir, run_id=run_id, compare_run_id=args.compare_run_id)
     if compare_run_id:
-        compare_payload = compare_runs_payload(artifacts, load_run_artifacts(args.artifacts_dir, compare_run_id))
-        checks.append(
-            CheckResult(
-                "compare_runs",
-                "pass",
-                f"changed_artifacts={len(compare_payload.get('changed_artifacts', []))} vs run_id={compare_run_id}",
+        if compare_run_id == run_id:
+            checks.append(CheckResult("compare_runs", "warn", "compare_run_id matches run_id; compare skipped"))
+        else:
+            compare_payload = compare_runs_payload(artifacts, load_run_artifacts(args.artifacts_dir, compare_run_id))
+            checks.append(
+                CheckResult(
+                    "compare_runs",
+                    "pass",
+                    f"changed_artifacts={len(compare_payload.get('changed_artifacts', []))} vs run_id={compare_run_id}",
+                )
             )
-        )
     else:
         checks.append(CheckResult("compare_runs", "warn", "no secondary run available for compare"))
 
