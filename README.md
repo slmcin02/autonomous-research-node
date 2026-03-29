@@ -557,7 +557,15 @@ make inspect-component-health
 make inspect-cost-governance
 make inspect-mcp-health
 make validate-locked-stack
+# optional runtime-sensitive probes (explicit opt-in)
+python scripts/locked_stack.py validate-locked-stack --with-probes
+python scripts/locked_stack.py probe-components
 ```
+
+Static vs runtime truthfulness:
+- Contract generation is static and side-effect-light by default.
+- Runtime-sensitive checks only run when `--with-probes` or `probe-components` is used.
+- MCP readiness is reported as manifest/command-present unless full runtime wiring is proven.
 
 MCP-exposed tools/resources (stdio-first local compatibility):
 - run compare

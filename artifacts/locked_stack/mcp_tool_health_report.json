@@ -1,19 +1,24 @@
 {
   "negotiation": {
-    "initialize": "supported",
-    "capabilities_advertised": true
+    "initialize": "manifest_advertised",
+    "capabilities_advertised": true,
+    "full_mcp_runtime_verified": false
   },
   "naming": {
     "consistent_snake_case": true
   },
+  "registration_state_valid": true,
   "disabled_state_clarity": true,
   "no_cost_local_usage_path": true,
+  "runtime_readiness": "command_present_only",
   "tools": [
     {
       "name": "run_compare",
       "kind": "tool",
       "command": "python scripts/compare_research_runs.py --left-run-id <id> --right-run-id <id>",
       "description": "Compare two run bundles.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -22,6 +27,8 @@
       "kind": "tool",
       "command": "python scripts/release_smoke_matrix.py --run-id <id>",
       "description": "Run release smoke matrix for an existing run.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -30,6 +37,8 @@
       "kind": "tool",
       "command": "python scripts/inspect_release_polish_report.py --artifacts-dir artifacts",
       "description": "Inspect latest release polish report.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -38,6 +47,8 @@
       "kind": "tool",
       "command": "python scripts/validate_run_artifacts.py --run-id <id>",
       "description": "Validate run artifacts contract.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -46,6 +57,8 @@
       "kind": "tool",
       "command": "python scripts/release_candidate_audit.py --run-id <id>",
       "description": "Inspect release-candidate readiness.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -54,6 +67,8 @@
       "kind": "tool",
       "command": "python scripts/replay_run_bundle.py --run-id <id>",
       "description": "Replay existing run bundle.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -62,6 +77,8 @@
       "kind": "resource",
       "command": "python scripts/operator_tools.py workflow --run-id <id>",
       "description": "Inspect operator workflow summary artifact.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -70,6 +87,8 @@
       "kind": "resource",
       "command": "python scripts/locked_stack.py inspect-stack-contract",
       "description": "Inspect locked stack contract report.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -78,6 +97,8 @@
       "kind": "resource",
       "command": "python scripts/locked_stack.py inspect-component-health",
       "description": "Inspect component health matrix report.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     },
@@ -86,6 +107,8 @@
       "kind": "resource",
       "command": "python scripts/locked_stack.py inspect-cost-governance",
       "description": "Inspect free-first cost governance report.",
+      "registration_state": "command_present_only",
+      "protocol_ready": false,
       "available": true,
       "disabled_reason": null
     }

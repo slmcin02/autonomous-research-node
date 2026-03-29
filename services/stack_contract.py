@@ -3,15 +3,21 @@ from __future__ import annotations
 import importlib.util
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from services.causal import dowhy_runner, econml_runner
 from services.config import get_settings
-from services.evolve.benchmark_harness import compare
-from services.formal.lean_runner import verify_statement
-from services.observability.langfuse_client import LangfuseClient
-from services.storage.graphiti_client import GraphitiClient
-from services.storage.lancedb_store import LanceDBStore
-from services.storage.mem0_client import Mem0Client
+
+STATUS_VOCABULARY = {
+    "healthy",
+    "degraded",
+    "partial",
+    "config_only",
+    "unproven",
+    "optional_missing",
+    "blocked",
+    "benchmark_only",
+    "disabled",
+}
 
 
 @dataclass(frozen=True)
@@ -158,7 +164,7 @@ LOCKED_COMPONENTS: list[LockedComponent] = [
         "Challenger branch evaluator",
     ),
     LockedComponent(
-        "Qwen3-8B worker",
+        "Qwen3-8B baseline worker",
         "models",
         "required",
         "services/common/model.py",
@@ -168,7 +174,7 @@ LOCKED_COMPONENTS: list[LockedComponent] = [
         "Baseline local worker",
     ),
     LockedComponent(
-        "Qwen3.5-9B branch",
+        "Qwen3.5-9B benchmark branch",
         "models",
         "benchmark_only",
         "services/common/model.py",
@@ -214,26 +220,26 @@ def _importable(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
 
 
-def _lane_status_from_mode(mode: str) -> str:
-    return "healthy" if mode == "real" else "degraded"
+def _path_exists(path: str) -> bool:
+    return Path(path).exists()
 
 
-def build_stack_contract_report() -> list[dict]:
-    rows: list[dict] = []
+def build_stack_contract_report() -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
     for comp in LOCKED_COMPONENTS:
         rows.append(
             {
                 "component_name": comp.component_name,
                 "layer": comp.layer,
                 "required_status": comp.required_status,
-                "enabled_on_current_main": Path(comp.implementation_path).exists(),
+                "enabled_on_current_main": _path_exists(comp.implementation_path),
                 "implementation_path": comp.implementation_path,
                 "runtime_mode": comp.runtime_mode,
-                "free_first_status": "optional_cost"
-                if comp.component_name in {"Leanstral proof assistant", "Qwen3.5-9B branch"}
-                else "free",
-                "health_check_available": True,
-                "smoke_test_available": comp.layer in {"retrieval", "observability", "mcp", "execution", "causal", "graph", "memory"},
+                "free_first_status": (
+                    "optional_cost" if comp.component_name in {"Leanstral proof assistant", "Qwen3.5-9B benchmark branch"} else "free"
+                ),
+                "health_check_available": comp.layer in {"retrieval", "graph", "memory", "causal", "observability", "mcp"},
+                "smoke_test_available": comp.layer in {"retrieval", "causal", "mcp"},
                 "fallback_behavior": comp.fallback_behavior,
                 "blocker_if_disabled": comp.blocker_if_disabled,
                 "notes": comp.notes,
@@ -242,159 +248,295 @@ def build_stack_contract_report() -> list[dict]:
     return rows
 
 
-def build_component_health_matrix() -> list[dict]:
+def run_component_probes() -> dict[str, dict[str, Any]]:
+    """Explicit runtime-sensitive probes. Never called implicitly by static builders."""
     cfg = get_settings()
-    retrieval = LanceDBStore(cfg.lance_path)
-    graph = GraphitiClient(cfg.graph_path)
-    memory = Mem0Client(cfg.mem0_path)
-    tracer = LangfuseClient()
-    ate = dowhy_runner.estimate_effect("treatment", "outcome")
-    hte = econml_runner.estimate_heterogeneous_effect()
-    benchmark = compare()
-    lean = verify_statement("forall x, x = x", out_dir="artifacts/formal")
+    probes: dict[str, dict[str, Any]] = {}
 
-    by_name: dict[str, dict] = {
-        "LanceDB hybrid retrieval": {
-            "config_present": True,
-            "importable": _importable("services.storage.lancedb_store"),
+    # Retrieval / rerank
+    try:
+        from services.storage.lancedb_store import LanceDBStore
+
+        retrieval = LanceDBStore(cfg.lance_path)
+        probes["LanceDB hybrid retrieval"] = {
+            "probe_executed": True,
             "runtime_reachable": retrieval.mode in {"real", "fallback"},
-            "smoke_pass": True,
             "validation_pass": retrieval.status in {"real_lancedb", "fallback_in_memory"},
-            "release_blocking": retrieval.mode == "fallback",
-            "current_status": _lane_status_from_mode(retrieval.mode),
+            "probe_details": {
+                "mode": retrieval.mode,
+                "backend": retrieval.backend,
+                "status": retrieval.status,
+                "rerank_mode": retrieval.retrieval_modes.get("rerank", "unknown"),
+            },
+            "current_status": "degraded" if retrieval.mode == "fallback" else "partial",
+        }
+    except Exception as exc:
+        probes["LanceDB hybrid retrieval"] = {
+            "probe_executed": True,
+            "runtime_reachable": False,
+            "validation_pass": False,
+            "probe_details": {"error": str(exc)},
+            "current_status": "blocked",
+        }
+
+    probes["Semantic Scholar intake"] = {
+        "probe_executed": False,
+        "runtime_reachable": None,
+        "validation_pass": True,
+        "probe_details": {
+            "configured_mode": "public_free_api",
+            "rate_safe_expected": True,
+            "cache_backoff_verified": False,
         },
-        "Graphiti/Falkor temporal graph": {
-            "config_present": True,
-            "importable": _importable("services.storage.graphiti_client"),
-            "runtime_reachable": graph.mode in {"real", "fallback"},
-            "smoke_pass": True,
-            "validation_pass": graph.status.startswith(("real_", "fallback_")),
-            "release_blocking": False,
-            "current_status": _lane_status_from_mode(graph.mode),
+        "current_status": "config_only",
+    }
+    probes["OpenAlex intake"] = {
+        "probe_executed": False,
+        "runtime_reachable": None,
+        "validation_pass": True,
+        "probe_details": {
+            "configured_mode": "public_free_api",
+            "rate_safe_expected": True,
+            "cache_backoff_verified": False,
         },
-        "Mem0 scoped memory": {
-            "config_present": True,
-            "importable": _importable("services.storage.mem0_client"),
-            "runtime_reachable": memory.mode in {"real", "fallback"},
-            "smoke_pass": True,
-            "validation_pass": memory.status in {"real_mem0", "fallback_in_memory"},
-            "release_blocking": False,
-            "current_status": _lane_status_from_mode(memory.mode),
-        },
-        "DoWhy": {
-            "config_present": True,
-            "importable": _importable("services.causal.dowhy_runner"),
-            "runtime_reachable": True,
-            "smoke_pass": bool(ate.get("diagnostics")),
-            "validation_pass": ate.get("mode") in {"real", "fallback"},
-            "release_blocking": False,
-            "current_status": "healthy" if ate.get("mode") == "real" else "partial",
-        },
-        "EconML": {
-            "config_present": True,
-            "importable": _importable("services.causal.econml_runner"),
-            "runtime_reachable": True,
-            "smoke_pass": bool(hte.get("diagnostics")),
-            "validation_pass": hte.get("mode") in {"real", "fallback"},
-            "release_blocking": False,
-            "current_status": "healthy" if hte.get("mode") == "real" else "partial",
-        },
-        "Lean 4 formal verifier": {
-            "config_present": True,
-            "importable": _importable("services.formal.lean_runner"),
-            "runtime_reachable": True,
-            "smoke_pass": isinstance(lean, dict),
-            "validation_pass": "verified" in lean,
-            "release_blocking": False,
-            "current_status": "partial" if not lean.get("verified") else "healthy",
-        },
-        "Leanstral proof assistant": {
-            "config_present": True,
-            "importable": _importable("services.formal.leanstral_client"),
-            "runtime_reachable": True,
-            "smoke_pass": True,
-            "validation_pass": True,
-            "release_blocking": False,
-            "current_status": "optional_missing",
-        },
-        "OpenEvolve": {
-            "config_present": True,
-            "importable": _importable("services.evolve.openevolve_runner"),
-            "runtime_reachable": benchmark.get("baseline", {}).get("status") == "ready",
-            "smoke_pass": True,
-            "validation_pass": True,
-            "release_blocking": False,
-            "current_status": "healthy",
-        },
-        "ShinkaEvolve": {
-            "config_present": True,
-            "importable": _importable("services.evolve.shinkaevolve_runner"),
-            "runtime_reachable": benchmark.get("challenger", {}).get("status") == "ready",
-            "smoke_pass": True,
-            "validation_pass": True,
-            "release_blocking": False,
-            "current_status": "benchmark_only",
-        },
-        "Langfuse observability": {
-            "config_present": True,
-            "importable": _importable("services.observability.langfuse_client"),
-            "runtime_reachable": tracer.mode in {"real", "fallback"},
-            "smoke_pass": True,
-            "validation_pass": tracer.status in {"real_langfuse", "fallback_noop", "disabled"},
-            "release_blocking": False,
-            "current_status": _lane_status_from_mode(tracer.mode),
-        },
-        "MCP tool interface layer": {
-            "config_present": True,
-            "importable": _importable("services.intake.mcp_server"),
-            "runtime_reachable": True,
-            "smoke_pass": True,
-            "validation_pass": True,
-            "release_blocking": False,
-            "current_status": "healthy",
-        },
+        "current_status": "config_only",
     }
 
-    rows: list[dict] = []
+    # Graph/memory/observability/causal are runtime probes but conservative.
+    try:
+        from services.storage.graphiti_client import GraphitiClient
+
+        graph = GraphitiClient(cfg.graph_path)
+        probes["Graphiti/Falkor temporal graph"] = {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": graph.status.startswith(("real_", "fallback_")),
+            "probe_details": {"mode": graph.mode, "backend": graph.backend, "status": graph.status},
+            "current_status": "degraded" if graph.mode == "fallback" else "partial",
+        }
+    except Exception as exc:
+        probes["Graphiti/Falkor temporal graph"] = {
+            "probe_executed": True,
+            "runtime_reachable": False,
+            "validation_pass": False,
+            "probe_details": {"error": str(exc)},
+            "current_status": "blocked",
+        }
+
+    try:
+        from services.storage.mem0_client import Mem0Client
+
+        mem0 = Mem0Client(cfg.mem0_path)
+        probes["Mem0 scoped memory"] = {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": mem0.status in {"real_mem0", "fallback_in_memory"},
+            "probe_details": {"mode": mem0.mode, "status": mem0.status},
+            "current_status": "degraded" if mem0.mode == "fallback" else "partial",
+        }
+    except Exception as exc:
+        probes["Mem0 scoped memory"] = {
+            "probe_executed": True,
+            "runtime_reachable": False,
+            "validation_pass": False,
+            "probe_details": {"error": str(exc)},
+            "current_status": "blocked",
+        }
+
+    try:
+        from services.causal import dowhy_runner, econml_runner
+
+        ate = dowhy_runner.estimate_effect("treatment", "outcome")
+        hte = econml_runner.estimate_heterogeneous_effect()
+        probes["DoWhy"] = {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": ate.get("mode") in {"real", "fallback"},
+            "probe_details": {"mode": ate.get("mode"), "diagnostics": bool(ate.get("diagnostics"))},
+            "current_status": "partial" if ate.get("mode") in {"real", "fallback"} else "blocked",
+        }
+        probes["EconML"] = {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": hte.get("mode") in {"real", "fallback"},
+            "probe_details": {"mode": hte.get("mode"), "diagnostics": bool(hte.get("diagnostics"))},
+            "current_status": "partial" if hte.get("mode") in {"real", "fallback"} else "blocked",
+        }
+    except Exception as exc:
+        for name in ("DoWhy", "EconML"):
+            probes[name] = {
+                "probe_executed": True,
+                "runtime_reachable": False,
+                "validation_pass": False,
+                "probe_details": {"error": str(exc)},
+                "current_status": "blocked",
+            }
+
+    try:
+        from services.observability.langfuse_client import LangfuseClient
+
+        tracer = LangfuseClient()
+        probes["Langfuse observability"] = {
+            "probe_executed": True,
+            "runtime_reachable": tracer.mode in {"real", "fallback"},
+            "validation_pass": tracer.status in {"real_langfuse", "fallback_noop", "disabled"},
+            "probe_details": {"mode": tracer.mode, "status": tracer.status},
+            "current_status": "degraded" if tracer.mode == "fallback" else "partial",
+        }
+    except Exception as exc:
+        probes["Langfuse observability"] = {
+            "probe_executed": True,
+            "runtime_reachable": False,
+            "validation_pass": False,
+            "probe_details": {"error": str(exc)},
+            "current_status": "blocked",
+        }
+
+    return probes
+
+
+def _base_health_row(comp: LockedComponent) -> dict[str, Any]:
+    missing_impl = not _path_exists(comp.implementation_path)
+    base_status = "blocked" if (comp.required_status == "required" and missing_impl) else "config_only"
+
+    if comp.required_status == "benchmark_only":
+        base_status = "benchmark_only"
+    if comp.required_status == "optional":
+        base_status = "optional_missing"
+
+    return {
+        "component_name": comp.component_name,
+        "config_present": not missing_impl,
+        "importable": _importable(comp.implementation_path.replace("/", ".").removesuffix(".py")),
+        "probe_executed": False,
+        "runtime_reachable": None,
+        "smoke_pass": None,
+        "validation_pass": not missing_impl,
+        "release_blocking": comp.required_status == "required" and missing_impl,
+        "current_status": base_status,
+        "status_reason": "static contract inspection only; runtime probe not executed",
+        "probe_details": {},
+    }
+
+
+def build_component_health_matrix(probe_results: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
     for comp in LOCKED_COMPONENTS:
-        base = by_name.get(
-            comp.component_name,
-            {
-                "config_present": True,
-                "importable": Path(comp.implementation_path).exists(),
-                "runtime_reachable": Path(comp.implementation_path).exists(),
-                "smoke_pass": Path(comp.implementation_path).exists(),
-                "validation_pass": Path(comp.implementation_path).exists(),
-                "release_blocking": comp.required_status == "required" and not Path(comp.implementation_path).exists(),
-                "current_status": "healthy" if Path(comp.implementation_path).exists() else "blocked",
-            },
-        )
-        rows.append({"component_name": comp.component_name, **base})
+        row = _base_health_row(comp)
+        probe = (probe_results or {}).get(comp.component_name)
+        if probe:
+            row.update(probe)
+            row["smoke_pass"] = probe.get("runtime_reachable")
+            row["probe_executed"] = bool(probe.get("probe_executed"))
+            row["status_reason"] = "runtime probe executed"
+        if row["current_status"] not in STATUS_VOCABULARY:
+            row["current_status"] = "unproven"
+        rows.append(row)
     return rows
 
 
-def build_cost_governance_report() -> list[dict]:
-    default_enabled = {
-        "Qwen3.5-9B branch": False,
-        "Leanstral proof assistant": False,
-    }
-    optional_paid = {
-        "Qwen3.5-9B branch": "larger model compute footprint",
+def build_cost_governance_report() -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    paid_optional_reason = {
         "Leanstral proof assistant": "optional hosted model path may incur cost",
+        "Qwen3.5-9B benchmark branch": "larger model compute footprint",
+        "Langfuse observability": "managed Langfuse SaaS can be paid; self-hosted remains free-first",
     }
-    rows: list[dict] = []
+
     for comp in LOCKED_COMPONENTS:
-        is_optional_paid = comp.component_name in optional_paid
+        default_mode = "local"
+        if comp.runtime_mode == "external_api":
+            default_mode = "public_free_api"
+        elif comp.runtime_mode == "self_hosted":
+            default_mode = "self_hosted"
+        elif comp.runtime_mode == "optional":
+            default_mode = "disabled"
+
+        paid_mode_available = comp.component_name in paid_optional_reason
+        paid_mode_default_enabled = False
+        free_mode_verified = comp.runtime_mode in {"local", "self_hosted", "optional", "external_api"}
+
+        if comp.component_name == "Qwen3.5-9B benchmark branch":
+            default_enabled = False
+        elif comp.component_name == "Leanstral proof assistant":
+            default_enabled = False
+        elif comp.component_name in {"Semantic Scholar intake", "OpenAlex intake"}:
+            default_enabled = True
+        else:
+            default_enabled = True
+
         rows.append(
             {
                 "component_name": comp.component_name,
-                "cost_class": "optional_paid" if is_optional_paid else "free",
-                "default_enabled": default_enabled.get(comp.component_name, True),
+                "cost_class": "optional_paid" if paid_mode_available else "free",
+                "default_enabled": default_enabled,
+                "default_mode": default_mode,
+                "paid_mode_available": paid_mode_available,
+                "paid_mode_default_enabled": paid_mode_default_enabled,
+                "free_mode_verified": free_mode_verified,
                 "self_hostable": comp.runtime_mode in {"local", "self_hosted", "optional"},
                 "local_only_supported": comp.runtime_mode in {"local", "optional"},
                 "external_api_required": comp.runtime_mode == "external_api",
                 "cheapest_supported_mode": "local" if comp.runtime_mode != "external_api" else "public_free_api",
-                "reason_if_not_free": optional_paid.get(comp.component_name, ""),
+                "reason_if_not_free": paid_optional_reason.get(comp.component_name, ""),
             }
         )
     return rows
+
+
+def build_bounded_execution_contract() -> dict[str, Any]:
+    docker_present = _path_exists("services/exec/docker_runner.py")
+    oi_present = _path_exists("services/exec/oi_bridge.py")
+    return {
+        "docker_execution_path_present": docker_present,
+        "open_interpreter_bounded_only_policy_present": oi_present,
+        "unrestricted_execution_default": False,
+        "runtime_probe_executed": False,
+        "status": "partial" if docker_present and oi_present else "blocked",
+        "status_reason": "policy/config contract only; runtime container probe not executed",
+    }
+
+
+def build_retrieval_literature_truth_report(probe_results: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    cfg = get_settings()
+    retrieval_probe = (probe_results or {}).get("LanceDB hybrid retrieval", {})
+    return {
+        "lancedb_hybrid_availability": {
+            "probe_executed": retrieval_probe.get("probe_executed", False),
+            "status": retrieval_probe.get("current_status", "unproven"),
+            "details": retrieval_probe.get("probe_details", {}),
+        },
+        "reranker_availability": {
+            "configured": True,
+            "fallback_expected": True,
+            "default_rerank_model": cfg.rerank_model,
+            "status": "partial" if retrieval_probe else "config_only",
+        },
+        "semantic_scholar": {
+            "configured": True,
+            "disabled": False,
+            "status": (probe_results or {}).get("Semantic Scholar intake", {}).get("current_status", "config_only"),
+            "rate_safe_expected": True,
+        },
+        "openalex": {
+            "configured": True,
+            "disabled": False,
+            "status": (probe_results or {}).get("OpenAlex intake", {}).get("current_status", "config_only"),
+            "rate_safe_expected": True,
+        },
+        "provenance_tagging_expected": _path_exists("services/storage/provenance.py"),
+        "cache_backoff_verified": False,
+    }
+
+
+def build_probe_health_aggregation(probe_results: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    probes = probe_results or {}
+    executed = [name for name, row in probes.items() if row.get("probe_executed")]
+    blocked = [name for name, row in probes.items() if row.get("current_status") == "blocked"]
+    return {
+        "probes_executed": executed,
+        "probes_blocked": blocked,
+        "probe_count": len(executed),
+        "blocked_count": len(blocked),
+        "overall_status": "blocked" if blocked else ("partial" if executed else "unproven"),
+    }

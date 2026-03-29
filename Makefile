@@ -22,7 +22,7 @@
 	run validate compare benchmark review promote replay release-status \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs \
-	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack
+	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack probe-components
 
 install:
 	python -m pip install -e .[dev]
@@ -368,3 +368,6 @@ inspect-mcp-health:
 
 validate-locked-stack:
 	python scripts/locked_stack.py validate-locked-stack
+
+probe-components:
+	python scripts/locked_stack.py probe-components

@@ -1,0 +1,8 @@
+{
+  "docker_execution_path_present": true,
+  "open_interpreter_bounded_only_policy_present": true,
+  "unrestricted_execution_default": false,
+  "runtime_probe_executed": false,
+  "status": "partial",
+  "status_reason": "policy/config contract only; runtime container probe not executed"
+}
