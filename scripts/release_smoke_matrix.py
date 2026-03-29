@@ -10,8 +10,6 @@ from typing import Any
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 
-from services.api.routes.ingest import ingest_documents
-from services.api.routes.runs import create_run, get_run
 from services.eval.benchmark_governance import (
     build_promotion_decision_report,
     build_trust_signal_summary,
@@ -27,7 +25,6 @@ from services.orchestrator.hardening import (
     build_release_candidate_report,
 )
 from services.orchestrator.research_artifacts import compare_runs_payload, load_run_artifacts, validate_all_artifacts
-from services.orchestrator.state import IngestRequest, RunRequest
 
 DEFAULT_QUERY = "What is the causal impact of treatment on outcomes?"
 DEFAULT_SEED_TEXT = (
@@ -47,6 +44,12 @@ class CheckResult:
 
 
 def _run_fallback_research(project_id: str) -> str:
+    # Import runtime-backed API dependencies lazily so release-smoke inspection
+    # against an existing run bundle does not require opening local DuckDB state.
+    from services.api.routes.ingest import ingest_documents
+    from services.api.routes.runs import create_run, get_run
+    from services.orchestrator.state import IngestRequest, RunRequest
+
     ingest_documents(
         IngestRequest(
             documents=[
