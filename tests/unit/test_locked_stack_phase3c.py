@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+from services.stack_contract import build_component_health_matrix, build_free_mode_runtime_proof
+
+
+def test_free_mode_runtime_proof_classifies_partial_honestly() -> None:
+    probes = {
+        "Lean 4 formal verifier": {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": False,
+            "current_status": "partial",
+            "probe_details": {"reason": "lean_binary_missing"},
+        },
+        "Qwen3-8B baseline worker": {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": False,
+            "current_status": "partial",
+            "probe_details": {"runtime_reason": "contract_only"},
+        },
+        "MCP tool interface layer": {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": True,
+            "current_status": "partial",
+            "probe_details": {"runtime_readiness": "command_present_only"},
+        },
+        "Docker/Open Interpreter bounded execution": {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": False,
+            "current_status": "partial",
+            "probe_details": {"reason": "docker_binary_missing_or_unreachable"},
+        },
+    }
+    matrix = build_component_health_matrix(probes)
+    proof = build_free_mode_runtime_proof(probes, matrix)
+
+    assert proof["assessment"] == "phase_3c_free_mode_runtime_proof"
+    assert "Lean 4 formal verifier" in proof["summary"]["probe_partial"]
+    assert "Qwen3-8B baseline worker" in proof["summary"]["probe_partial"]
+    assert "MCP tool interface layer" in proof["summary"]["probe_partial"]
+    assert "Docker/Open Interpreter bounded execution" in proof["summary"]["probe_partial"]
+
+
+def test_phase3c_partial_and_blocked_counts_are_reported() -> None:
+    probes = {
+        "LangGraph orchestrator": {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": True,
+            "current_status": "healthy",
+            "probe_details": {"node_wiring": "constructed"},
+        },
+        "DuckDB analytics plane": {
+            "probe_executed": True,
+            "runtime_reachable": True,
+            "validation_pass": True,
+            "current_status": "healthy",
+            "probe_details": {"read_after_write": True},
+        },
+        "Semantic Scholar intake": {
+            "probe_executed": True,
+            "runtime_reachable": False,
+            "validation_pass": False,
+            "current_status": "blocked",
+            "probe_details": {"error": "network unavailable"},
+        },
+    }
+    matrix = build_component_health_matrix(probes)
+    proof = build_free_mode_runtime_proof(probes, matrix)
+
+    assert "LangGraph orchestrator" in proof["summary"]["runtime_proven"]
+    assert "DuckDB analytics plane" in proof["summary"]["runtime_proven"]
+    assert "Semantic Scholar intake" in proof["summary"]["blocked"]
+    assert proof["required_runtime_proven_count"] >= 2
+
+
+def test_phase3c_source_uses_duckdb_path_and_fallback_tracer() -> None:
+    source = open("services/stack_contract.py", encoding="utf-8").read()
+    assert "DuckDBClient(cfg.duckdb_path)" in source
+    assert "from services.observability.tracing import FallbackTracer" in source

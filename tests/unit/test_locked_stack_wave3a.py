@@ -81,7 +81,7 @@ def test_free_mode_runtime_proof_artifact_shape() -> None:
     probes = run_component_probes()
     matrix = build_component_health_matrix(probes)
     artifact = build_free_mode_runtime_proof(probes, matrix)
-    assert artifact["assessment"] == "phase_3b_free_mode_runtime_proof"
+    assert artifact["assessment"] == "phase_3c_free_mode_runtime_proof"
     assert isinstance(artifact["summary"]["runtime_proven"], list)
     assert artifact["required_component_count"] >= artifact["required_runtime_proven_count"]
 
