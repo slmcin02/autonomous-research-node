@@ -534,3 +534,45 @@ SOURCE_RUN_ID=<run_id> make replay
 # (or use RUN_ID=<run_id> make replay for consistency with other aliases)
 RUN_ID=<run_id> make release-status
 ```
+
+## Phase 3A locked-stack audit (free-first + MCP)
+
+Machine-readable audit artifacts are generated at `artifacts/locked_stack/`:
+- `stack_contract_report.json`
+- `component_health_matrix.json`
+- `cost_governance_report.json`
+- `mcp_capability_manifest.json`
+- `mcp_tool_health_report.json`
+
+Free-first defaults in this wave:
+- Local/self-hosted defaults stay enabled first (LanceDB, DuckDB, OpenEvolve, Docker-bounded executor, bounded Open Interpreter).
+- Optional/cost-bearing paths are explicit and disabled by default where applicable (Qwen3.5-9B benchmark branch, Leanstral).
+- Langfuse remains optional with explicit noop fallback mode when not enabled.
+
+Locked-stack inspection commands:
+
+```bash
+make inspect-stack-contract
+make inspect-component-health
+make inspect-cost-governance
+make inspect-mcp-health
+make validate-locked-stack
+# optional runtime-sensitive probes (explicit opt-in)
+python scripts/locked_stack.py validate-locked-stack --with-probes
+python scripts/locked_stack.py probe-components
+```
+
+Static vs runtime truthfulness:
+- Contract generation is static and side-effect-light by default.
+- Runtime-sensitive checks only run when `--with-probes` or `probe-components` is used.
+- MCP readiness is reported as manifest/command-present unless full runtime wiring is proven.
+
+MCP-exposed tools/resources (stdio-first local compatibility):
+- run compare
+- release smoke matrix
+- inspect release-polish report
+- validate artifacts
+- inspect release-candidate status
+- replay run bundle
+- inspect operator workflow summary
+- inspect stack contract/component health/cost governance reports
