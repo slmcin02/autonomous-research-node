@@ -1,7 +1,27 @@
 {
-  "probes_executed": [],
-  "probes_blocked": [],
-  "probe_count": 0,
-  "blocked_count": 0,
-  "overall_status": "unproven"
+  "probes_executed": [
+    "LangGraph orchestrator",
+    "LanceDB hybrid retrieval",
+    "Semantic Scholar intake",
+    "OpenAlex intake",
+    "DuckDB analytics plane",
+    "Graphiti/Falkor temporal graph",
+    "Mem0 scoped memory",
+    "DoWhy",
+    "EconML",
+    "Lean 4 formal verifier",
+    "OpenEvolve",
+    "ShinkaEvolve",
+    "Qwen3-8B baseline worker",
+    "Langfuse observability",
+    "MCP tool interface layer",
+    "Docker/Open Interpreter bounded execution"
+  ],
+  "probes_blocked": [
+    "LangGraph orchestrator",
+    "DuckDB analytics plane"
+  ],
+  "probe_count": 16,
+  "blocked_count": 2,
+  "overall_status": "blocked"
 }

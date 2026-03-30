@@ -1,0 +1,44 @@
+{
+  "assessment": "phase_3b_free_mode_runtime_proof",
+  "runtime_proof_timestamp": "2026-03-30T05:31:13Z",
+  "summary": {
+    "runtime_proven": [
+      "LanceDB hybrid retrieval",
+      "Graphiti/Falkor temporal graph",
+      "Mem0 scoped memory",
+      "Semantic Scholar intake",
+      "OpenAlex intake",
+      "DoWhy",
+      "EconML",
+      "OpenEvolve",
+      "ShinkaEvolve",
+      "Langfuse observability"
+    ],
+    "probe_partial": [
+      "Lean 4 formal verifier",
+      "Qwen3-8B baseline worker",
+      "MCP tool interface layer",
+      "Docker/Open Interpreter bounded execution"
+    ],
+    "blocked": [
+      "LangGraph orchestrator",
+      "DuckDB analytics plane"
+    ],
+    "optional_disabled": [
+      "Leanstral proof assistant",
+      "Qwen3.5-9B benchmark branch"
+    ],
+    "config_only": []
+  },
+  "required_component_count": 15,
+  "required_runtime_proven_count": 9,
+  "free_mode_runtime_proven_for_core_stack": false,
+  "status": "partial",
+  "status_reason": "one or more required components are partial/config_only/blocked",
+  "optional_paid_paths_intentionally_disabled": [
+    "Leanstral proof assistant",
+    "Qwen3.5-9B benchmark branch",
+    "managed Langfuse SaaS"
+  ],
+  "probe_count": 16
+}

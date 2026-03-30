@@ -22,7 +22,7 @@
 	run validate compare benchmark review promote replay release-status \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs \
-	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack probe-components
+	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack probe-components validate-free-mode-runtime
 
 install:
 	python -m pip install -e .[dev]
@@ -371,3 +371,6 @@ validate-locked-stack:
 
 probe-components:
 	python scripts/locked_stack.py probe-components
+
+validate-free-mode-runtime:
+	python scripts/locked_stack.py validate-free-mode-runtime

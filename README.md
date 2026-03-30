@@ -541,8 +541,10 @@ Machine-readable audit artifacts are generated at `artifacts/locked_stack/`:
 - `stack_contract_report.json`
 - `component_health_matrix.json`
 - `cost_governance_report.json`
+- `cost_governance_runtime_truth_report.json`
 - `mcp_capability_manifest.json`
 - `mcp_tool_health_report.json`
+- `free_mode_runtime_proof.json`
 
 Free-first defaults in this wave:
 - Local/self-hosted defaults stay enabled first (LanceDB, DuckDB, OpenEvolve, Docker-bounded executor, bounded Open Interpreter).
@@ -557,6 +559,7 @@ make inspect-component-health
 make inspect-cost-governance
 make inspect-mcp-health
 make validate-locked-stack
+make validate-free-mode-runtime
 # optional runtime-sensitive probes (explicit opt-in)
 python scripts/locked_stack.py validate-locked-stack --with-probes
 python scripts/locked_stack.py probe-components
@@ -566,6 +569,15 @@ Static vs runtime truthfulness:
 - Contract generation is static and side-effect-light by default.
 - Runtime-sensitive checks only run when `--with-probes` or `probe-components` is used.
 - MCP readiness is reported as manifest/command-present unless full runtime wiring is proven.
+
+Component status interpretation:
+- `healthy`: runtime probe executed and validation path passed.
+- `partial`: probe executed but full runtime-proof criteria not met (or bounded CI limitation).
+- `config_only`: component is configured in contract but not runtime-probed.
+- `blocked`: runtime probe executed but component could not be reached/validated.
+- `optional_missing` / `benchmark_only` / `unproven`: explicit non-core states.
+
+`validate-free-mode-runtime` runs the bounded probe set, refreshes health/cost/MCP artifacts, writes `free_mode_runtime_proof.json`, and prints an operator summary indicating whether the required locked stack is honestly runtime-proven in free mode.
 
 MCP-exposed tools/resources (stdio-first local compatibility):
 - run compare

@@ -10,6 +10,8 @@ from services.stack_contract import (
     STATUS_VOCABULARY,
     build_component_health_matrix,
     build_cost_governance_report,
+    build_cost_governance_runtime_truth_report,
+    build_free_mode_runtime_proof,
     build_stack_contract_report,
     run_component_probes,
 )
@@ -58,11 +60,30 @@ def test_mcp_manifest_and_health_are_conservative() -> None:
     health = mcp_tool_health_report()
     assert health["runtime_readiness"] == "command_present_only"
     assert health["negotiation"]["full_mcp_runtime_verified"] is False
+    assert health["manifest_generation"] is True
+    assert health["capability_advertisement"] is True
 
 
 def test_status_vocabulary_is_restricted() -> None:
     rows = build_component_health_matrix()
     assert all(row["current_status"] in STATUS_VOCABULARY for row in rows)
+
+
+def test_runtime_truth_cost_fields_exist() -> None:
+    rows = build_cost_governance_runtime_truth_report(run_component_probes())
+    by_name = {row["component_name"]: row for row in rows}
+    assert "free_runtime_mode_verified" in by_name["Langfuse observability"]
+    assert "runtime_verified_mode" in by_name["Semantic Scholar intake"]
+    assert by_name["Qwen3.5-9B benchmark branch"]["optional_paid_path_default_enabled"] is False
+
+
+def test_free_mode_runtime_proof_artifact_shape() -> None:
+    probes = run_component_probes()
+    matrix = build_component_health_matrix(probes)
+    artifact = build_free_mode_runtime_proof(probes, matrix)
+    assert artifact["assessment"] == "phase_3b_free_mode_runtime_proof"
+    assert isinstance(artifact["summary"]["runtime_proven"], list)
+    assert artifact["required_component_count"] >= artifact["required_runtime_proven_count"]
 
 
 def test_validate_locked_stack_command(tmp_path: Path) -> None:
@@ -72,3 +93,12 @@ def test_validate_locked_stack_command(tmp_path: Path) -> None:
     payload = json.loads(completed.stdout)
     assert payload["ok"] is True
     assert (tmp_path / "stack_contract_report.json").exists()
+
+
+def test_validate_free_mode_runtime_command(tmp_path: Path) -> None:
+    cmd = [sys.executable, "scripts/locked_stack.py", "validate-free-mode-runtime", "--output-dir", str(tmp_path)]
+    completed = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert completed.returncode == 0, completed.stderr
+    payload = json.loads(completed.stdout)
+    assert payload["command"] == "validate-free-mode-runtime"
+    assert (tmp_path / "free_mode_runtime_proof.json").exists()
