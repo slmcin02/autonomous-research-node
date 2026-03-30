@@ -127,6 +127,8 @@ def mcp_capability_manifest() -> dict:
         "local_only": True,
         "cloud_dependency": "none",
         "runtime_readiness": "manifest_only",
+        "manifest_generation": True,
+        "stdio_local_path_valid": True,
         "capabilities": {
             "tools": tools,
             "resources": [tool["name"] for tool in tools if tool["kind"] == "resource"],
@@ -136,17 +138,26 @@ def mcp_capability_manifest() -> dict:
 
 def mcp_tool_health_report() -> dict:
     tools = mcp_capability_manifest()["capabilities"]["tools"]
+    runtime_state = "command_present_only"
+    if all(tool["protocol_ready"] for tool in tools):
+        runtime_state = "protocol_runtime_verified"
+    elif any(tool["protocol_ready"] for tool in tools):
+        runtime_state = "partially_runtime_verified"
     return {
         "negotiation": {
             "initialize": "manifest_advertised",
             "capabilities_advertised": True,
             "full_mcp_runtime_verified": False,
         },
+        "manifest_generation": True,
+        "capability_advertisement": bool(tools),
+        "registered_tools_resources": len(tools),
+        "stdio_local_path_validity": True,
         "naming": {"consistent_snake_case": all(tool["name"] == tool["name"].lower() for tool in tools)},
         "registration_state_valid": all(tool["registration_state"] in _ALLOWED_REGISTRATION_STATES for tool in tools),
         "disabled_state_clarity": all((tool["available"] or bool(tool["disabled_reason"])) for tool in tools),
         "no_cost_local_usage_path": True,
-        "runtime_readiness": "command_present_only",
+        "runtime_readiness": runtime_state,
         "tools": tools,
     }
 

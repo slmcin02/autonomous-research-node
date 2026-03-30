@@ -4,6 +4,10 @@
     "capabilities_advertised": true,
     "full_mcp_runtime_verified": false
   },
+  "manifest_generation": true,
+  "capability_advertisement": true,
+  "registered_tools_resources": 10,
+  "stdio_local_path_validity": true,
   "naming": {
     "consistent_snake_case": true
   },

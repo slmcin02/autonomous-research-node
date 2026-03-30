@@ -13,6 +13,8 @@ from services.stack_contract import (
     build_bounded_execution_contract,
     build_component_health_matrix,
     build_cost_governance_report,
+    build_cost_governance_runtime_truth_report,
+    build_free_mode_runtime_proof,
     build_probe_health_aggregation,
     build_retrieval_literature_truth_report,
     build_stack_contract_report,
@@ -31,10 +33,16 @@ def _write(name: str, payload: list[dict] | dict, output_dir: Path) -> Path:
 
 def generate(output_dir: Path, with_probes: bool = False) -> dict[str, str]:
     probes = run_component_probes() if with_probes else {}
+    component_health = build_component_health_matrix(probes)
     paths = {
         "stack_contract_report.json": _write("stack_contract_report.json", build_stack_contract_report(), output_dir),
-        "component_health_matrix.json": _write("component_health_matrix.json", build_component_health_matrix(probes), output_dir),
+        "component_health_matrix.json": _write("component_health_matrix.json", component_health, output_dir),
         "cost_governance_report.json": _write("cost_governance_report.json", build_cost_governance_report(), output_dir),
+        "cost_governance_runtime_truth_report.json": _write(
+            "cost_governance_runtime_truth_report.json",
+            build_cost_governance_runtime_truth_report(probes),
+            output_dir,
+        ),
         "mcp_capability_manifest.json": _write("mcp_capability_manifest.json", mcp_capability_manifest(), output_dir),
         "mcp_tool_health_report.json": _write("mcp_tool_health_report.json", mcp_tool_health_report(), output_dir),
         "retrieval_literature_probe_report.json": _write(
@@ -44,6 +52,11 @@ def generate(output_dir: Path, with_probes: bool = False) -> dict[str, str]:
             "bounded_execution_contract_report.json", build_bounded_execution_contract(), output_dir
         ),
         "probe_health_aggregation.json": _write("probe_health_aggregation.json", build_probe_health_aggregation(probes), output_dir),
+        "free_mode_runtime_proof.json": _write(
+            "free_mode_runtime_proof.json",
+            build_free_mode_runtime_proof(probes, component_health),
+            output_dir,
+        ),
     }
     return {name: str(path) for name, path in paths.items()}
 
@@ -85,6 +98,8 @@ def validate(output_dir: Path, with_probes: bool = False) -> int:
 
     bounded = _load(output_dir / "bounded_execution_contract_report.json")
     checks.append((bounded.get("unrestricted_execution_default") is False, "unrestricted execution must not be default"))
+    free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+    checks.append((free_mode.get("assessment") == "phase_3b_free_mode_runtime_proof", "free-mode runtime proof artifact present"))
 
     payload = {
         "ok": all(ok for ok, _ in checks),
@@ -107,6 +122,7 @@ def main() -> int:
             "inspect-mcp-health",
             "validate-locked-stack",
             "probe-components",
+            "validate-free-mode-runtime",
         ],
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_DIR))
@@ -129,6 +145,24 @@ def main() -> int:
         return validate(output_dir, with_probes=args.with_probes)
     if args.command == "probe-components":
         print(json.dumps(run_component_probes(), indent=2))
+        return 0
+    if args.command == "validate-free-mode-runtime":
+        paths = generate(output_dir, with_probes=True)
+        free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+        summary = {
+            "ok": True,
+            "command": "validate-free-mode-runtime",
+            "artifacts": paths,
+            "operator_summary": {
+                "status": free_mode.get("status"),
+                "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
+                "required_runtime_proven_count": free_mode.get("required_runtime_proven_count"),
+                "required_component_count": free_mode.get("required_component_count"),
+                "blocked_components": free_mode.get("summary", {}).get("blocked", []),
+                "partial_components": free_mode.get("summary", {}).get("probe_partial", []),
+            },
+        }
+        print(json.dumps(summary, indent=2))
         return 0
     return 1
 

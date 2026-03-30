@@ -3,6 +3,8 @@
   "local_only": true,
   "cloud_dependency": "none",
   "runtime_readiness": "manifest_only",
+  "manifest_generation": true,
+  "stdio_local_path_valid": true,
   "capabilities": {
     "tools": [
       {

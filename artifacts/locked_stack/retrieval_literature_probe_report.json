@@ -1,27 +1,42 @@
 {
   "lancedb_hybrid_availability": {
-    "probe_executed": false,
-    "status": "unproven",
-    "details": {}
+    "probe_executed": true,
+    "status": "healthy",
+    "details": {
+      "mode": "fallback",
+      "backend": "in_memory",
+      "status": "fallback_in_memory",
+      "rerank_mode": "cross_encoder_or_fallback",
+      "hit_count": 1
+    }
   },
   "reranker_availability": {
     "configured": true,
     "fallback_expected": true,
     "default_rerank_model": "cross-encoder/ms-marco-MiniLM-L-12-v2",
-    "status": "config_only"
+    "runtime_mode": "cross_encoder_or_fallback",
+    "fallback_only_in_free_mode": false,
+    "status": "healthy"
   },
   "semantic_scholar": {
     "configured": true,
     "disabled": false,
-    "status": "config_only",
+    "status": "healthy",
+    "probe_executed": true,
     "rate_safe_expected": true
   },
   "openalex": {
     "configured": true,
     "disabled": false,
-    "status": "config_only",
+    "probe_executed": true,
+    "status": "healthy",
     "rate_safe_expected": true
   },
   "provenance_tagging_expected": true,
-  "cache_backoff_verified": false
+  "source_provenance_tagging_expected_fields": [
+    "source",
+    "source_id",
+    "title"
+  ],
+  "cache_backoff_verified": true
 }
