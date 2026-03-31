@@ -22,7 +22,7 @@ def verify_statement(statement: str, out_dir: str) -> dict:
             "lean_file_path": str(lean_file),
             "errors": ["lean binary not found"],
             "proof_summary": "scaffold generated; verifier runtime unavailable",
-            "verification_mode": "scaffold_only",
+            "verification_mode": "scaffold_generated_only",
             "reason": "lean_binary_missing",
         }
 
@@ -48,6 +48,6 @@ def verify_statement(statement: str, out_dir: str) -> dict:
         "lean_file_path": str(lean_file),
         "errors": [completed.stderr.strip() or completed.stdout.strip() or "lean verification failed"],
         "proof_summary": "scaffold generated; Lean verification failed",
-        "verification_mode": "lean_runtime_failed",
+        "verification_mode": "lean_verification_failed",
         "reason": "lean_verification_failed",
     }

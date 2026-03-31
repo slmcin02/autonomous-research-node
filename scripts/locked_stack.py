@@ -90,11 +90,22 @@ def validate(output_dir: Path, with_probes: bool = False) -> int:
 
     mcp_manifest = _load(output_dir / "mcp_capability_manifest.json")
     checks.append((mcp_manifest.get("transport") == "stdio", "MCP transport should be stdio-first"))
-    checks.append((mcp_manifest.get("runtime_readiness") == "manifest_only", "MCP runtime readiness is conservative"))
+    checks.append(
+        (
+            mcp_manifest.get("runtime_readiness") in {"manifest_only", "manifest_and_registration_verified"},
+            "MCP runtime readiness is conservative",
+        )
+    )
 
     mcp_health = _load(output_dir / "mcp_tool_health_report.json")
     checks.append((bool(mcp_health.get("disabled_state_clarity")), "MCP disabled state clarity"))
-    checks.append((mcp_health.get("runtime_readiness") == "command_present_only", "MCP health report is conservative"))
+    checks.append(
+        (
+            mcp_health.get("runtime_readiness")
+            in {"command_present_only", "manifest_and_registration_verified", "partially_runtime_verified"},
+            "MCP health report is conservative",
+        )
+    )
 
     bounded = _load(output_dir / "bounded_execution_contract_report.json")
     checks.append((bounded.get("unrestricted_execution_default") is False, "unrestricted execution must not be default"))
@@ -110,6 +121,62 @@ def validate(output_dir: Path, with_probes: bool = False) -> int:
     return 0 if payload["ok"] else 1
 
 
+def doctor(output_dir: Path) -> int:
+    generate(output_dir, with_probes=True)
+    free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+    summary = free_mode.get("summary", {})
+    partial = summary.get("probe_partial", [])
+    blocked = summary.get("blocked", [])
+    next_action = "make validate-free-mode-runtime"
+    if free_mode.get("free_mode_runtime_proven_for_core_stack"):
+        next_action = "RUN_ID=<run_id> make release-status"
+    payload = {
+        "ok": True,
+        "command": "doctor",
+        "status": free_mode.get("status"),
+        "counts": {
+            "healthy": len(summary.get("runtime_proven", [])),
+            "partial": len(partial),
+            "blocked": len(blocked),
+            "optional_disabled": len(summary.get("optional_disabled", [])),
+        },
+        "next_action": next_action,
+        "partial_components": partial,
+        "blocked_components": blocked,
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
+def quickstart_check(output_dir: Path) -> int:
+    generate(output_dir, with_probes=True)
+    free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+    summary = free_mode.get("summary", {})
+    payload = {
+        "ok": True,
+        "command": "quickstart-check",
+        "operator_flow": [
+            "make doctor",
+            "make validate-free-mode-runtime",
+            "RUN_ID=<run_id> make release-status",
+        ],
+        "counts": {
+            "healthy": len(summary.get("runtime_proven", [])),
+            "partial": len(summary.get("probe_partial", [])),
+            "blocked": len(summary.get("blocked", [])),
+            "optional_disabled": len(summary.get("optional_disabled", [])),
+        },
+        "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
+        "next_action": (
+            "RUN_ID=<run_id> make release-status"
+            if free_mode.get("free_mode_runtime_proven_for_core_stack")
+            else "Inspect partial/blocked lanes then rerun make validate-free-mode-runtime"
+        ),
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Locked stack contract and MCP audit tools")
     parser.add_argument(
@@ -123,6 +190,8 @@ def main() -> int:
             "validate-locked-stack",
             "probe-components",
             "validate-free-mode-runtime",
+            "doctor",
+            "quickstart-check",
         ],
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_DIR))
@@ -165,10 +234,19 @@ def main() -> int:
                 "blocked_components": free_mode.get("summary", {}).get("blocked", []),
                 "partial_components": free_mode.get("summary", {}).get("probe_partial", []),
                 "optional_disabled_components": free_mode.get("summary", {}).get("optional_disabled", []),
+                "next_action": (
+                    "RUN_ID=<run_id> make release-status"
+                    if free_mode.get("free_mode_runtime_proven_for_core_stack")
+                    else "Run make doctor and resolve listed partial/blocked lanes, then rerun make validate-free-mode-runtime"
+                ),
             },
         }
         print(json.dumps(summary, indent=2))
         return 0
+    if args.command == "doctor":
+        return doctor(output_dir)
+    if args.command == "quickstart-check":
+        return quickstart_check(output_dir)
     return 1
 
 

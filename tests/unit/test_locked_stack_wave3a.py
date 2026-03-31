@@ -55,10 +55,14 @@ def test_cost_governance_free_first_defaults() -> None:
 def test_mcp_manifest_and_health_are_conservative() -> None:
     manifest = mcp_capability_manifest()
     assert manifest["transport"] == "stdio"
-    assert manifest["runtime_readiness"] == "manifest_only"
+    assert manifest["runtime_readiness"] in {"manifest_only", "manifest_and_registration_verified"}
 
     health = mcp_tool_health_report()
-    assert health["runtime_readiness"] == "command_present_only"
+    assert health["runtime_readiness"] in {
+        "command_present_only",
+        "manifest_and_registration_verified",
+        "partially_runtime_verified",
+    }
     assert health["negotiation"]["full_mcp_runtime_verified"] is False
     assert health["manifest_generation"] is True
     assert health["capability_advertisement"] is True

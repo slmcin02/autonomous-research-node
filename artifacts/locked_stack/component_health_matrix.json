@@ -157,17 +157,18 @@
     "config_present": true,
     "importable": true,
     "probe_executed": true,
-    "runtime_reachable": true,
-    "smoke_pass": true,
+    "runtime_reachable": false,
+    "smoke_pass": false,
     "validation_pass": false,
     "release_blocking": false,
     "current_status": "partial",
     "status_reason": "runtime probe executed",
     "probe_details": {
       "verified": false,
-      "verification_mode": "scaffold_only",
+      "verification_mode": "scaffold_generated_only",
       "reason": "lean_binary_missing",
-      "proof_summary": "scaffold generated; verifier runtime unavailable"
+      "proof_summary": "scaffold generated; verifier runtime unavailable",
+      "lean_file_path": "artifacts/locked_stack/lean_probe/proof.lean"
     }
   },
   {
@@ -229,8 +230,10 @@
     "probe_details": {
       "provider": "local_worker_contract",
       "implementation_path": "services/common/model.py",
-      "runtime_reason": "local_runtime_unavailable",
-      "local_runtime_command_present": false
+      "runtime_reason": "runtime_binary_missing",
+      "local_runtime_command_present": false,
+      "selected_model": "",
+      "inference_excerpt": ""
     }
   },
   {
@@ -270,7 +273,7 @@
     "probe_executed": true,
     "runtime_reachable": true,
     "smoke_pass": true,
-    "validation_pass": true,
+    "validation_pass": false,
     "release_blocking": false,
     "current_status": "partial",
     "status_reason": "runtime probe executed",
@@ -279,10 +282,15 @@
       "capability_advertisement": true,
       "registered_tools_resources": 10,
       "stdio_path_valid": true,
-      "runtime_readiness": "command_present_only",
-      "negotiation_status": "manifest_advertised",
+      "runtime_readiness": "manifest_and_registration_verified",
+      "negotiation_status": "manifest_advertised_only",
       "full_protocol_runtime_verified": false,
-      "disabled_state_clarity": true
+      "disabled_state_clarity": true,
+      "local_stdio_runtime_surface": {
+        "mcp_binary_present": false,
+        "all_commands_registered": true,
+        "registered_command_count": 10
+      }
     }
   },
   {
@@ -304,7 +312,7 @@
       "open_interpreter_bounded_policy_proven": true,
       "open_interpreter_status": "not_enabled",
       "unrestricted_execution_default": false,
-      "reason": "docker_binary_missing_or_unreachable"
+      "reason": "docker_binary_missing"
     }
   }
 ]

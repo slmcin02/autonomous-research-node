@@ -374,3 +374,9 @@ probe-components:
 
 validate-free-mode-runtime:
 	python scripts/locked_stack.py validate-free-mode-runtime
+
+doctor:
+	python scripts/locked_stack.py doctor
+
+quickstart-check:
+	python scripts/locked_stack.py quickstart-check

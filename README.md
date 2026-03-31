@@ -537,6 +537,27 @@ RUN_ID=<run_id> make release-status
 
 ## Phase 3A locked-stack audit (free-first + MCP)
 
+## Start here (operator quick path)
+
+Use this minimal flow to verify free-first mode and release readiness without guessing:
+
+```bash
+# 1) doctor: refresh probes + get concise healthy/partial/blocked counts
+make doctor
+
+# 2) validate free-mode runtime truth artifact + required-stack status
+make validate-free-mode-runtime
+
+# 3) release check (requires a run id)
+RUN_ID=<run_id> make release-status
+```
+
+What this answers quickly:
+- **Is the repo free-first configured?** Check `cost_governance_report.json` and `cost_governance_runtime_truth_report.json`.
+- **Is free mode runtime-proven?** Check `free_mode_runtime_proof.json` (`free_mode_runtime_proven_for_core_stack`).
+- **What is still partial?** See `summary.probe_partial` + lane-specific reasons in `component_health_matrix.json`.
+- **What should I run next?** `make doctor` and `make quickstart-check` print exact next actions.
+
 Machine-readable audit artifacts are generated at `artifacts/locked_stack/`:
 - `stack_contract_report.json`
 - `component_health_matrix.json`
@@ -560,6 +581,8 @@ make inspect-cost-governance
 make inspect-mcp-health
 make validate-locked-stack
 make validate-free-mode-runtime
+make doctor
+make quickstart-check
 # optional runtime-sensitive probes (explicit opt-in)
 python scripts/locked_stack.py validate-locked-stack --with-probes
 python scripts/locked_stack.py probe-components
