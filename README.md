@@ -36,27 +36,29 @@ make smoke
 make dev
 ```
 
-## Start here: shortest serious operator workflow
-
-Use this sequence when you want a fast but honest operator read on system health, free-mode runtime proof, confidence tiers, and next-step research actions:
+## Start here (operator UX)
 
 ```bash
-# 1) health + free-mode status snapshot
+# 1) One-command snapshot (counts + plain summary + next actions)
+make start-here
+
+# 2) Inspect free-first health and unresolved partial lanes
 make doctor
-make quickstart-check
 make validate-free-mode-runtime
 
-# 2) run a bounded local-first research cycle (fallback by default)
-make run
-
-# 3) confidence + continuation policy inspection
+# 3) Continue research with explicit confidence (proven vs strongly supported vs speculative)
 RUN_ID=<run_id> make confidence-status
 
-# 4) release readiness snapshot for the same run
+# 4) Final release readiness check for this run
 RUN_ID=<run_id> make release-status
 ```
 
-This keeps free-first defaults, preserves optional paid paths as opt-in only, and separates **proof-level**, **strongly supported**, and **suggestive/speculative** outputs without silent overpromotion.
+Answering key operator questions quickly:
+- **Is the repo healthy?** `make doctor`
+- **Is free-first configured?** `make inspect-cost-governance`
+- **Is core free-mode runtime-proven?** `make validate-free-mode-runtime`
+- **What is still partial and what next?** `make start-here` (and inspect `partial_lane_details` in free-mode proof)
+- **What is proven vs strongly supported?** `RUN_ID=<run_id> make confidence-status`
 
 ## Operational runbook (bootstrap wave)
 

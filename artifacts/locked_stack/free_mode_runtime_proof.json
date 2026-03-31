@@ -1,6 +1,6 @@
 {
   "assessment": "phase_3c_free_mode_runtime_proof",
-  "runtime_proof_timestamp": "2026-03-31T12:22:20Z",
+  "runtime_proof_timestamp": "2026-03-31T17:05:52Z",
   "summary": {
     "runtime_proven": [
       "LangGraph orchestrator",
@@ -39,5 +39,27 @@
     "Qwen3.5-9B benchmark branch",
     "managed Langfuse SaaS"
   ],
-  "probe_count": 16
+  "probe_count": 16,
+  "partial_lane_details": [
+    {
+      "component_name": "Lean 4 formal verifier",
+      "reason": "lean_binary_missing",
+      "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime."
+    },
+    {
+      "component_name": "Qwen3-8B baseline worker",
+      "reason": "runtime_binary_missing",
+      "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime."
+    },
+    {
+      "component_name": "MCP tool interface layer",
+      "reason": "registration_verified_protocol_unproven",
+      "next_action": "Run an end-to-end MCP initialize/negotiation session to promote to protocol runtime proof."
+    },
+    {
+      "component_name": "Docker/Open Interpreter bounded execution",
+      "reason": "docker_binary_missing",
+      "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime."
+    }
+  ]
 }

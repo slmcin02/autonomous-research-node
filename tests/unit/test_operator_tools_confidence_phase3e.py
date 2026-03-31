@@ -23,14 +23,13 @@ def test_confidence_status_command_reports_tiers_and_continuation(tmp_path: Path
                     "proven",
                     "strongly_supported",
                     "moderately_supported",
-                    "weakly_supported",
                     "speculative",
                     "contradicted",
                     "insufficient_evidence",
                 ],
                 "claims": [
                     {"claim_id": "c1", "confidence_tier": "strongly_supported"},
-                    {"claim_id": "c2", "confidence_tier": "speculative"},
+                    {"claim_id": "c2", "confidence_tier": "weakly_supported"},
                 ],
             },
             indent=2,
@@ -83,6 +82,16 @@ def test_confidence_status_command_reports_tiers_and_continuation(tmp_path: Path
     payload = json.loads(completed.stdout)
     assert payload["ok"] is True
     assert payload["run_id"] == run_id
+    assert payload["confidence_ladder"] == [
+        "proven",
+        "strongly_supported",
+        "moderately_supported",
+        "speculative",
+        "contradicted",
+        "insufficient_evidence",
+    ]
+    assert payload["confidence_tier_counts"]["moderately_supported"] == 1
     assert payload["strongly_supported_claim_ids"] == ["c1"]
-    assert payload["speculative_claim_ids"] == ["c2"]
+    assert payload["speculative_claim_ids"] == []
     assert payload["continuation_summary"]["require_stronger_verification_count"] == 1
+    assert Path(payload["summary_artifact_path"]).exists()
