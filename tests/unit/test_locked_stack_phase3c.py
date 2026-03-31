@@ -24,7 +24,7 @@ def test_free_mode_runtime_proof_classifies_partial_honestly() -> None:
             "runtime_reachable": True,
             "validation_pass": True,
             "current_status": "partial",
-            "probe_details": {"runtime_readiness": "command_present_only"},
+            "probe_details": {"reason": "command_surface_only", "remediation_command": "python scripts/locked_stack.py inspect-mcp-health"},
         },
         "Docker/Open Interpreter bounded execution": {
             "probe_executed": True,
@@ -45,6 +45,7 @@ def test_free_mode_runtime_proof_classifies_partial_honestly() -> None:
     assert isinstance(proof["partial_lane_details"], list)
     lean_lane = next(row for row in proof["partial_lane_details"] if row["component_name"] == "Lean 4 formal verifier")
     assert lean_lane["reason"] == "lean_binary_missing"
+    assert "remediation_command" in lean_lane
 
 
 def test_phase3c_partial_and_blocked_counts_are_reported() -> None:
@@ -78,6 +79,10 @@ def test_phase3c_partial_and_blocked_counts_are_reported() -> None:
     assert "DuckDB analytics plane" in proof["summary"]["runtime_proven"]
     assert "Semantic Scholar intake" in proof["summary"]["blocked"]
     assert proof["required_runtime_proven_count"] >= 2
+    assert proof["healthy_count"] == len(proof["summary"]["runtime_proven"])
+    assert proof["partial_count"] == len(proof["summary"]["probe_partial"])
+    assert proof["blocked_count"] == len(proof["summary"]["blocked"])
+    assert proof["optional_disabled_count"] == len(proof["summary"]["optional_disabled"])
 
 
 def test_phase3c_source_uses_duckdb_path_and_fallback_tracer() -> None:

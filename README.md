@@ -39,26 +39,32 @@ make dev
 ## Start here (operator UX)
 
 ```bash
-# 1) One-command snapshot (counts + plain summary + next actions)
+# 1) Snapshot current operator state
 make start-here
 
-# 2) Inspect free-first health and unresolved partial lanes
-make doctor
+# 2) Preflight setup + remediation hints for partial lanes
+make setup-check
+
+# 3) Verify free-mode runtime truth (artifacts + strict counts)
 make validate-free-mode-runtime
 
-# 3) Continue research with explicit confidence (proven vs strongly supported vs speculative)
+# 4) Inspect release/readiness for this run
+RUN_ID=<run_id> make release-status
+
+# 5) Continue research with explicit confidence tiers
 RUN_ID=<run_id> make confidence-status
 
-# 4) Final release readiness check for this run
-RUN_ID=<run_id> make release-status
+# Optional: detailed lane breakdown and next actions
+make doctor
 ```
 
 Answering key operator questions quickly:
-- **Is the repo healthy?** `make doctor`
+- **Is the repo healthy?** `make start-here` (or `make doctor` for details)
 - **Is free-first configured?** `make inspect-cost-governance`
 - **Is core free-mode runtime-proven?** `make validate-free-mode-runtime`
-- **What is still partial and what next?** `make start-here` (and inspect `partial_lane_details` in free-mode proof)
+- **What is still partial and what next?** `make setup-check` (reads `partial_lane_details`, with `next_action` + `remediation_command`)
 - **What is proven vs strongly supported?** `RUN_ID=<run_id> make confidence-status`
+- **What should I run next?** Read each command's `next_action` field.
 
 ## Operational runbook (bootstrap wave)
 
