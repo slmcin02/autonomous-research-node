@@ -143,6 +143,7 @@ def doctor(output_dir: Path) -> int:
         "next_action": next_action,
         "partial_components": partial,
         "blocked_components": blocked,
+        "partial_lane_details": free_mode.get("partial_lane_details", []),
     }
     print(json.dumps(payload, indent=2))
     return 0
@@ -156,7 +157,8 @@ def quickstart_check(output_dir: Path) -> int:
         "ok": True,
         "command": "quickstart-check",
         "operator_flow": [
-            "make doctor",
+            "make start-here",
+            "make setup-check",
             "make validate-free-mode-runtime",
             "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
@@ -168,6 +170,7 @@ def quickstart_check(output_dir: Path) -> int:
             "optional_disabled": len(summary.get("optional_disabled", [])),
         },
         "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
+        "partial_lane_details": free_mode.get("partial_lane_details", []),
         "next_action": (
             "RUN_ID=<run_id> make release-status"
             if free_mode.get("free_mode_runtime_proven_for_core_stack")
@@ -199,11 +202,39 @@ def start_here(output_dir: Path) -> int:
             "optional_disabled": len(summary.get("optional_disabled", [])),
         },
         "next_actions": [
-            "make doctor",
+            "make setup-check",
             "make validate-free-mode-runtime",
             "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
         ],
+        "partial_lane_details": free_mode.get("partial_lane_details", []),
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
+def setup_check(output_dir: Path) -> int:
+    generate(output_dir, with_probes=True)
+    free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+    summary = free_mode.get("summary", {})
+    partial_lane_details = free_mode.get("partial_lane_details", [])
+    payload = {
+        "ok": True,
+        "command": "setup-check",
+        "plain_summary": "Preflight setup check completed.",
+        "counts": {
+            "healthy": len(summary.get("runtime_proven", [])),
+            "partial": len(summary.get("probe_partial", [])),
+            "blocked": len(summary.get("blocked", [])),
+            "optional_disabled": len(summary.get("optional_disabled", [])),
+        },
+        "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
+        "partial_lane_details": partial_lane_details,
+        "next_action": (
+            "make validate-free-mode-runtime"
+            if not partial_lane_details
+            else "Run listed remediation_command values for partial lanes, then rerun make validate-free-mode-runtime"
+        ),
     }
     print(json.dumps(payload, indent=2))
     return 0
@@ -225,6 +256,7 @@ def main() -> int:
             "doctor",
             "quickstart-check",
             "start-here",
+            "setup-check",
         ],
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_DIR))
@@ -260,12 +292,16 @@ def main() -> int:
                 "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
                 "required_runtime_proven_count": free_mode.get("required_runtime_proven_count"),
                 "required_component_count": free_mode.get("required_component_count"),
-                "healthy_count": len(free_mode.get("summary", {}).get("runtime_proven", [])),
-                "partial_count": len(free_mode.get("summary", {}).get("probe_partial", [])),
-                "blocked_count": len(free_mode.get("summary", {}).get("blocked", [])),
-                "optional_disabled_count": len(free_mode.get("summary", {}).get("optional_disabled", [])),
+                "healthy_count": free_mode.get("healthy_count", len(free_mode.get("summary", {}).get("runtime_proven", []))),
+                "partial_count": free_mode.get("partial_count", len(free_mode.get("summary", {}).get("probe_partial", []))),
+                "blocked_count": free_mode.get("blocked_count", len(free_mode.get("summary", {}).get("blocked", []))),
+                "optional_disabled_count": free_mode.get(
+                    "optional_disabled_count",
+                    len(free_mode.get("summary", {}).get("optional_disabled", [])),
+                ),
                 "blocked_components": free_mode.get("summary", {}).get("blocked", []),
                 "partial_components": free_mode.get("summary", {}).get("probe_partial", []),
+                "partial_lane_details": free_mode.get("partial_lane_details", []),
                 "optional_disabled_components": free_mode.get("summary", {}).get("optional_disabled", []),
                 "next_action": (
                     "RUN_ID=<run_id> make release-status"
@@ -282,6 +318,8 @@ def main() -> int:
         return quickstart_check(output_dir)
     if args.command == "start-here":
         return start_here(output_dir)
+    if args.command == "setup-check":
+        return setup_check(output_dir)
     return 1
 
 
