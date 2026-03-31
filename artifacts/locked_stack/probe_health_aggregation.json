@@ -17,11 +17,8 @@
     "MCP tool interface layer",
     "Docker/Open Interpreter bounded execution"
   ],
-  "probes_blocked": [
-    "LangGraph orchestrator",
-    "DuckDB analytics plane"
-  ],
+  "probes_blocked": [],
   "probe_count": 16,
-  "blocked_count": 2,
-  "overall_status": "blocked"
+  "blocked_count": 0,
+  "overall_status": "partial"
 }

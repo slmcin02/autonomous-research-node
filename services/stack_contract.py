@@ -19,8 +19,6 @@ STATUS_VOCABULARY = {
     "blocked",
     "benchmark_only",
 }
-
-
 @dataclass(frozen=True)
 class LockedComponent:
     component_name: str
@@ -31,8 +29,6 @@ class LockedComponent:
     fallback_behavior: str
     blocker_if_disabled: str
     notes: str
-
-
 LOCKED_COMPONENTS: list[LockedComponent] = [
     LockedComponent(
         "LangGraph orchestrator",
@@ -215,16 +211,10 @@ LOCKED_COMPONENTS: list[LockedComponent] = [
         "Docker bounded default + OI bounded optional",
     ),
 ]
-
-
 def _importable(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
-
-
 def _path_exists(path: str) -> bool:
     return Path(path).exists()
-
-
 def build_stack_contract_report() -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for comp in LOCKED_COMPONENTS:
@@ -247,13 +237,10 @@ def build_stack_contract_report() -> list[dict[str, Any]]:
             }
         )
     return rows
-
-
 def run_component_probes() -> dict[str, dict[str, Any]]:
     """Explicit runtime-sensitive probes. Never called implicitly by static builders."""
     cfg = get_settings()
     probes: dict[str, dict[str, Any]] = {}
-
     # Orchestrator graph construction.
     try:
         from services.observability.tracing import FallbackTracer
@@ -262,10 +249,9 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         from services.storage.graphiti_client import GraphitiClient
         from services.storage.lancedb_store import LanceDBStore
         from services.storage.mem0_client import Mem0Client
-
         graph = OrchestratorGraph(
             retrieval_store=LanceDBStore(cfg.lance_path),
-            duck_client=DuckDBClient(cfg.duck_path),
+            duck_client=DuckDBClient(cfg.duckdb_path),
             graph_client=GraphitiClient(cfg.graph_path),
             mem0_client=Mem0Client(cfg.mem0_path),
             tracer=FallbackTracer(),
@@ -285,11 +271,9 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     # Retrieval / rerank
     try:
         from services.storage.lancedb_store import LanceDBStore
-
         retrieval = LanceDBStore(cfg.lance_path)
         probe_doc_id = f"probe-{uuid.uuid4().hex[:8]}"
         retrieval.ingest_chunks(
@@ -320,10 +304,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
         from services.intake.semanticscholar import search_semantic_scholar
-
         results = search_semantic_scholar("runtime proof")
         probes["Semantic Scholar intake"] = {
             "probe_executed": True,
@@ -340,10 +322,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc), "rate_safe_expected": True},
             "current_status": "blocked",
         }
-
     try:
         from services.intake.openalex import search_openalex
-
         results = search_openalex("runtime proof")
         probes["OpenAlex intake"] = {
             "probe_executed": True,
@@ -360,11 +340,9 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc), "rate_safe_expected": True},
             "current_status": "blocked",
         }
-
     try:
         from services.storage.duck import DuckDBClient
-
-        duck = DuckDBClient(cfg.duck_path)
+        duck = DuckDBClient(cfg.duckdb_path)
         run_id = f"probe_{uuid.uuid4().hex[:8]}"
         duck.write_metric(run_id, "runtime_probe", 1.0)
         metrics = duck.fetch_metrics(run_id)
@@ -372,7 +350,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_executed": True,
             "runtime_reachable": True,
             "validation_pass": bool(metrics),
-            "probe_details": {"path": cfg.duck_path, "rows_written": len(metrics)},
+            "probe_details": {"path": cfg.duckdb_path, "rows_written": len(metrics), "read_after_write": bool(metrics)},
             "current_status": "healthy",
         }
     except Exception as exc:
@@ -383,11 +361,9 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     # Graph/memory/observability/causal are runtime probes but conservative.
     try:
         from services.storage.graphiti_client import GraphitiClient
-
         graph = GraphitiClient(cfg.graph_path)
         graph.add_edge("probe:a", "relates_to", "probe:b", "runtime_probe")
         related = graph.search_related("probe:a")
@@ -406,10 +382,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
         from services.storage.mem0_client import Mem0Client
-
         mem0 = Mem0Client(cfg.mem0_path)
         scope = "runtime_probe_scope"
         mem0.remember(scope, "runtime probe note")
@@ -429,10 +403,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
         from services.causal import dowhy_runner, econml_runner
-
         ate = dowhy_runner.estimate_effect("treatment", "outcome")
         hte = econml_runner.estimate_heterogeneous_effect()
         probes["DoWhy"] = {
@@ -458,17 +430,21 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
                 "probe_details": {"error": str(exc)},
                 "current_status": "blocked",
             }
-
     try:
         from services.formal.lean_runner import verify_statement
-
         proof = verify_statement("runtime probe", str(Path(cfg.artifacts_dir) / "locked_stack" / "lean_probe"))
+        verified = bool(proof.get("verified"))
         probes["Lean 4 formal verifier"] = {
             "probe_executed": True,
             "runtime_reachable": True,
-            "validation_pass": "lean_file_path" in proof and Path(proof["lean_file_path"]).exists(),
-            "probe_details": {"verified": proof.get("verified", False), "proof_summary": proof.get("proof_summary", "")},
-            "current_status": "partial",
+            "validation_pass": verified,
+            "probe_details": {
+                "verified": verified,
+                "verification_mode": proof.get("verification_mode", "unknown"),
+                "reason": proof.get("reason", "unknown"),
+                "proof_summary": proof.get("proof_summary", ""),
+            },
+            "current_status": "healthy" if verified else "partial",
         }
     except Exception as exc:
         probes["Lean 4 formal verifier"] = {
@@ -478,10 +454,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
         from services.evolve.openevolve_runner import run_openevolve
-
         result = run_openevolve()
         probes["OpenEvolve"] = {
             "probe_executed": True,
@@ -498,10 +472,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
         from services.evolve.shinkaevolve_runner import run_shinkaevolve
-
         result = run_shinkaevolve()
         probes["ShinkaEvolve"] = {
             "probe_executed": True,
@@ -518,14 +490,35 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
+        model_contract_present = _path_exists("services/common/model.py")
+        ollama_cmd = shutil.which("ollama")
+        runtime_reason = "contract_only"
+        runtime_verified = False
+        if model_contract_present and ollama_cmd:
+            list_result = subprocess.run([ollama_cmd, "list"], capture_output=True, text=True, check=False, timeout=10)
+            output = (list_result.stdout + "\n" + list_result.stderr).lower()
+            if list_result.returncode == 0:
+                if "qwen3" in output and "8b" in output:
+                    runtime_reason = "local_runtime_model_detected"
+                    runtime_verified = True
+                else:
+                    runtime_reason = "model_not_installed"
+            else:
+                runtime_reason = "local_runtime_unavailable"
+        elif not ollama_cmd:
+            runtime_reason = "local_runtime_unavailable"
         probes["Qwen3-8B baseline worker"] = {
             "probe_executed": True,
-            "runtime_reachable": True,
-            "validation_pass": _path_exists("services/common/model.py"),
-            "probe_details": {"provider": "local_worker_contract", "implementation_path": "services/common/model.py"},
-            "current_status": "partial",
+            "runtime_reachable": model_contract_present,
+            "validation_pass": runtime_verified,
+            "probe_details": {
+                "provider": "local_worker_contract",
+                "implementation_path": "services/common/model.py",
+                "runtime_reason": runtime_reason,
+                "local_runtime_command_present": bool(ollama_cmd),
+            },
+            "current_status": "healthy" if runtime_verified else "partial",
         }
     except Exception as exc:
         probes["Qwen3-8B baseline worker"] = {
@@ -535,10 +528,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
         from services.observability.langfuse_client import LangfuseClient
-
         tracer = LangfuseClient()
         probes["Langfuse observability"] = {
             "probe_executed": True,
@@ -555,10 +546,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
         from services.intake.mcp_server import mcp_capability_manifest, mcp_tool_health_report
-
         manifest = mcp_capability_manifest()
         health = mcp_tool_health_report()
         probes["MCP tool interface layer"] = {
@@ -571,6 +560,9 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
                 "registered_tools_resources": len(manifest.get("capabilities", {}).get("tools", [])),
                 "stdio_path_valid": manifest.get("transport") == "stdio",
                 "runtime_readiness": health.get("runtime_readiness"),
+                "negotiation_status": health.get("negotiation", {}).get("initialize"),
+                "full_protocol_runtime_verified": health.get("negotiation", {}).get("full_mcp_runtime_verified", False),
+                "disabled_state_clarity": health.get("disabled_state_clarity", False),
             },
             "current_status": "partial",
         }
@@ -582,25 +574,29 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     try:
         from services.exec.docker_runner import run_bounded
         from services.exec.oi_bridge import run_open_interpreter_bounded
-
         docker_cmd = shutil.which("docker")
         docker_probe = run_bounded("docker --version") if docker_cmd else {"returncode": 1, "stdout": "", "stderr": "docker missing"}
         oi_probe = run_open_interpreter_bounded("runtime probe")
+        docker_runtime_verified = bool(docker_cmd) and docker_probe.get("returncode") == 0
+        oi_policy_bounded = oi_probe.get("status") == "not_enabled"
         probes["Docker/Open Interpreter bounded execution"] = {
             "probe_executed": True,
-            "runtime_reachable": bool(docker_cmd),
-            "validation_pass": bool(docker_cmd) and docker_probe.get("returncode") == 0 and oi_probe.get("status") == "not_enabled",
+            "runtime_reachable": True,
+            "validation_pass": docker_runtime_verified and oi_policy_bounded,
             "probe_details": {
+                "policy_config_present": _path_exists("services/exec/docker_runner.py") and _path_exists("services/exec/oi_bridge.py"),
                 "docker_command_present": bool(docker_cmd),
+                "docker_bounded_runtime_verified": docker_runtime_verified,
                 "docker_bounded_probe_returncode": docker_probe.get("returncode"),
+                "open_interpreter_bounded_policy_proven": oi_policy_bounded,
                 "open_interpreter_status": oi_probe.get("status"),
                 "unrestricted_execution_default": False,
+                "reason": "docker_runtime_verified" if docker_runtime_verified else "docker_binary_missing_or_unreachable",
             },
-            "current_status": "healthy" if docker_probe.get("returncode") == 0 else "partial",
+            "current_status": "healthy" if docker_runtime_verified and oi_policy_bounded else "partial",
         }
     except Exception as exc:
         probes["Docker/Open Interpreter bounded execution"] = {
@@ -610,19 +606,14 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "probe_details": {"error": str(exc)},
             "current_status": "blocked",
         }
-
     return probes
-
-
 def _base_health_row(comp: LockedComponent) -> dict[str, Any]:
     missing_impl = not _path_exists(comp.implementation_path)
     base_status = "blocked" if (comp.required_status == "required" and missing_impl) else "config_only"
-
     if comp.required_status == "benchmark_only":
         base_status = "benchmark_only"
     if comp.required_status == "optional":
         base_status = "optional_missing"
-
     return {
         "component_name": comp.component_name,
         "config_present": not missing_impl,
@@ -636,8 +627,6 @@ def _base_health_row(comp: LockedComponent) -> dict[str, Any]:
         "status_reason": "static contract inspection only; runtime probe not executed",
         "probe_details": {},
     }
-
-
 def build_component_health_matrix(probe_results: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for comp in LOCKED_COMPONENTS:
@@ -652,8 +641,6 @@ def build_component_health_matrix(probe_results: dict[str, dict[str, Any]] | Non
             row["current_status"] = "unproven"
         rows.append(row)
     return rows
-
-
 def build_cost_governance_report() -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     paid_optional_reason = {
@@ -661,7 +648,6 @@ def build_cost_governance_report() -> list[dict[str, Any]]:
         "Qwen3.5-9B benchmark branch": "larger model compute footprint",
         "Langfuse observability": "managed Langfuse SaaS can be paid; self-hosted remains free-first",
     }
-
     for comp in LOCKED_COMPONENTS:
         default_mode = "local"
         if comp.runtime_mode == "external_api":
@@ -670,11 +656,9 @@ def build_cost_governance_report() -> list[dict[str, Any]]:
             default_mode = "self_hosted"
         elif comp.runtime_mode == "optional":
             default_mode = "disabled"
-
         paid_mode_available = comp.component_name in paid_optional_reason
         paid_mode_default_enabled = False
         free_mode_verified = comp.runtime_mode in {"local", "self_hosted", "optional", "external_api"}
-
         if comp.component_name == "Qwen3.5-9B benchmark branch":
             default_enabled = False
         elif comp.component_name == "Leanstral proof assistant":
@@ -683,7 +667,6 @@ def build_cost_governance_report() -> list[dict[str, Any]]:
             default_enabled = True
         else:
             default_enabled = True
-
         rows.append(
             {
                 "component_name": comp.component_name,
@@ -706,8 +689,6 @@ def build_cost_governance_report() -> list[dict[str, Any]]:
             }
         )
     return rows
-
-
 def build_cost_governance_runtime_truth_report(probe_results: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     probe_results = probe_results or {}
     rows = build_cost_governance_report()
@@ -728,8 +709,6 @@ def build_cost_governance_runtime_truth_report(probe_results: dict[str, dict[str
                 "runtime probe missing or not validated in free mode",
             )
     return rows
-
-
 def build_bounded_execution_contract() -> dict[str, Any]:
     docker_present = _path_exists("services/exec/docker_runner.py")
     oi_present = _path_exists("services/exec/oi_bridge.py")
@@ -741,8 +720,6 @@ def build_bounded_execution_contract() -> dict[str, Any]:
         "status": "partial" if docker_present and oi_present else "blocked",
         "status_reason": "policy/config contract only; runtime container probe not executed",
     }
-
-
 def build_free_mode_runtime_proof(
     probe_results: dict[str, dict[str, Any]] | None = None,
     component_health: list[dict[str, Any]] | None = None,
@@ -770,12 +747,11 @@ def build_free_mode_runtime_proof(
             by_status["blocked"].append(name)
         else:
             by_status["config_only"].append(name)
-
     required_components = [c.component_name for c in LOCKED_COMPONENTS if c.required_status == "required"]
     proven_required = [name for name in required_components if name in by_status["runtime_proven"]]
     core_ready = len(proven_required) == len(required_components)
     return {
-        "assessment": "phase_3b_free_mode_runtime_proof",
+        "assessment": "phase_3c_free_mode_runtime_proof",
         "runtime_proof_timestamp": subprocess.getoutput("date -u +%Y-%m-%dT%H:%M:%SZ"),
         "summary": by_status,
         "required_component_count": len(required_components),
@@ -794,8 +770,6 @@ def build_free_mode_runtime_proof(
         ],
         "probe_count": len([name for name, probe in probes.items() if probe.get("probe_executed")]),
     }
-
-
 def build_retrieval_literature_truth_report(probe_results: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     cfg = get_settings()
     retrieval_probe = (probe_results or {}).get("LanceDB hybrid retrieval", {})
@@ -835,8 +809,6 @@ def build_retrieval_literature_truth_report(probe_results: dict[str, dict[str, A
         "cache_backoff_verified": bool(semantic_probe.get("probe_details", {}).get("cache_safe_mode"))
         and bool(openalex_probe.get("probe_details", {}).get("cache_safe_mode")),
     }
-
-
 def build_probe_health_aggregation(probe_results: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     probes = probe_results or {}
     executed = [name for name, row in probes.items() if row.get("probe_executed")]

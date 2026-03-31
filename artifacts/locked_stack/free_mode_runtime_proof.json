@@ -1,9 +1,11 @@
 {
-  "assessment": "phase_3b_free_mode_runtime_proof",
-  "runtime_proof_timestamp": "2026-03-30T05:31:13Z",
+  "assessment": "phase_3c_free_mode_runtime_proof",
+  "runtime_proof_timestamp": "2026-03-30T08:29:17Z",
   "summary": {
     "runtime_proven": [
+      "LangGraph orchestrator",
       "LanceDB hybrid retrieval",
+      "DuckDB analytics plane",
       "Graphiti/Falkor temporal graph",
       "Mem0 scoped memory",
       "Semantic Scholar intake",
@@ -20,10 +22,7 @@
       "MCP tool interface layer",
       "Docker/Open Interpreter bounded execution"
     ],
-    "blocked": [
-      "LangGraph orchestrator",
-      "DuckDB analytics plane"
-    ],
+    "blocked": [],
     "optional_disabled": [
       "Leanstral proof assistant",
       "Qwen3.5-9B benchmark branch"
@@ -31,7 +30,7 @@
     "config_only": []
   },
   "required_component_count": 15,
-  "required_runtime_proven_count": 9,
+  "required_runtime_proven_count": 11,
   "free_mode_runtime_proven_for_core_stack": false,
   "status": "partial",
   "status_reason": "one or more required components are partial/config_only/blocked",

@@ -99,7 +99,7 @@ def validate(output_dir: Path, with_probes: bool = False) -> int:
     bounded = _load(output_dir / "bounded_execution_contract_report.json")
     checks.append((bounded.get("unrestricted_execution_default") is False, "unrestricted execution must not be default"))
     free_mode = _load(output_dir / "free_mode_runtime_proof.json")
-    checks.append((free_mode.get("assessment") == "phase_3b_free_mode_runtime_proof", "free-mode runtime proof artifact present"))
+    checks.append((free_mode.get("assessment") == "phase_3c_free_mode_runtime_proof", "free-mode runtime proof artifact present"))
 
     payload = {
         "ok": all(ok for ok, _ in checks),
@@ -158,8 +158,13 @@ def main() -> int:
                 "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
                 "required_runtime_proven_count": free_mode.get("required_runtime_proven_count"),
                 "required_component_count": free_mode.get("required_component_count"),
+                "healthy_count": len(free_mode.get("summary", {}).get("runtime_proven", [])),
+                "partial_count": len(free_mode.get("summary", {}).get("probe_partial", [])),
+                "blocked_count": len(free_mode.get("summary", {}).get("blocked", [])),
+                "optional_disabled_count": len(free_mode.get("summary", {}).get("optional_disabled", [])),
                 "blocked_components": free_mode.get("summary", {}).get("blocked", []),
                 "partial_components": free_mode.get("summary", {}).get("probe_partial", []),
+                "optional_disabled_components": free_mode.get("summary", {}).get("optional_disabled", []),
             },
         }
         print(json.dumps(summary, indent=2))
