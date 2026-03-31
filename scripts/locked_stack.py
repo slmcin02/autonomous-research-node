@@ -178,6 +178,37 @@ def quickstart_check(output_dir: Path) -> int:
     return 0
 
 
+def start_here(output_dir: Path) -> int:
+    generate(output_dir, with_probes=True)
+    free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+    summary = free_mode.get("summary", {})
+    payload = {
+        "ok": True,
+        "command": "start-here",
+        "plain_summary": (
+            "Core free-mode stack is runtime-proven."
+            if free_mode.get("free_mode_runtime_proven_for_core_stack")
+            else "Core free-mode stack is not yet fully runtime-proven; see partial lanes."
+        ),
+        "counts": {
+            "required_components": free_mode.get("required_component_count"),
+            "runtime_proven_required": free_mode.get("required_runtime_proven_count"),
+            "healthy": len(summary.get("runtime_proven", [])),
+            "partial": len(summary.get("probe_partial", [])),
+            "blocked": len(summary.get("blocked", [])),
+            "optional_disabled": len(summary.get("optional_disabled", [])),
+        },
+        "next_actions": [
+            "make doctor",
+            "make validate-free-mode-runtime",
+            "RUN_ID=<run_id> make confidence-status",
+            "RUN_ID=<run_id> make release-status",
+        ],
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Locked stack contract and MCP audit tools")
     parser.add_argument(
@@ -193,6 +224,7 @@ def main() -> int:
             "validate-free-mode-runtime",
             "doctor",
             "quickstart-check",
+            "start-here",
         ],
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_DIR))
@@ -248,6 +280,8 @@ def main() -> int:
         return doctor(output_dir)
     if args.command == "quickstart-check":
         return quickstart_check(output_dir)
+    if args.command == "start-here":
+        return start_here(output_dir)
     return 1
 
 

@@ -225,10 +225,20 @@ def _probe_lean_runtime(cfg: Any) -> dict[str, Any]:
     verified = bool(proof.get("verified"))
     verification_mode = proof.get("verification_mode", "unknown")
     reason = proof.get("reason", "unknown")
-    if not verified and verification_mode == "scaffold_generated_only":
+    if verified:
+        lane_state = "lean_runtime_verified"
+        next_action = "Lean runtime verification passed."
+    elif verification_mode == "scaffold_generated_only":
+        lane_state = "scaffold_generated_only"
         reason = "lean_binary_missing"
-    elif not verified and verification_mode == "lean_verification_failed":
+        next_action = "Install Lean 4 and rerun make validate-free-mode-runtime."
+    elif verification_mode == "lean_verification_failed":
+        lane_state = "lean_verification_failed"
         reason = "lean_verification_failed"
+        next_action = "Run lean on the generated proof file and fix local Lean toolchain errors."
+    else:
+        lane_state = "lean_verification_failed"
+        next_action = "Inspect lean probe output and rerun make validate-free-mode-runtime."
     return {
         "probe_executed": True,
         "runtime_reachable": verification_mode != "scaffold_generated_only",
@@ -236,9 +246,11 @@ def _probe_lean_runtime(cfg: Any) -> dict[str, Any]:
         "probe_details": {
             "verified": verified,
             "verification_mode": verification_mode,
+            "lane_state": lane_state,
             "reason": reason,
             "proof_summary": proof.get("proof_summary", ""),
             "lean_file_path": proof.get("lean_file_path", ""),
+            "next_action": next_action,
         },
         "current_status": "healthy" if verified else "partial",
     }
@@ -308,6 +320,14 @@ def _probe_qwen_runtime() -> dict[str, Any]:
             "local_runtime_command_present": bool(ollama_cmd),
             "selected_model": selected_model,
             "inference_excerpt": inference_excerpt,
+            "next_action": {
+                "local_inference_verified": "Local inference verified for Qwen3-8B baseline worker.",
+                "runtime_binary_missing": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime.",
+                "local_runtime_unavailable": "Start local runtime service and rerun make validate-free-mode-runtime.",
+                "model_not_installed": "Pull/install a Qwen3-8B model locally and rerun make validate-free-mode-runtime.",
+                "contract_only": "Install local runtime and model to move from contract-only to runtime proof.",
+                "inference_failed": "Run a direct local inference command to debug model/runtime output mismatch.",
+            }.get(runtime_reason, "Inspect local model runtime logs and rerun make validate-free-mode-runtime."),
         },
         "current_status": "healthy" if runtime_verified else "partial",
     }
@@ -319,6 +339,23 @@ def _probe_mcp_runtime() -> dict[str, Any]:
     manifest = mcp_capability_manifest()
     health = mcp_tool_health_report()
     protocol_verified = health.get("negotiation", {}).get("full_mcp_runtime_verified", False)
+    runtime_readiness = health.get("runtime_readiness")
+    local_surface = health.get("local_stdio_runtime_surface", {})
+    if protocol_verified:
+        reason = "protocol_runtime_verified"
+        next_action = "MCP protocol runtime already verified."
+    elif runtime_readiness == "manifest_and_registration_verified":
+        reason = "registration_verified_protocol_unproven"
+        next_action = "Run an end-to-end MCP initialize/negotiation session to promote to protocol runtime proof."
+    elif runtime_readiness == "command_present_only":
+        reason = "command_surface_only"
+        next_action = "Ensure MCP command registrations resolve locally and rerun make validate-free-mode-runtime."
+    elif not local_surface.get("mcp_binary_present", False):
+        reason = "mcp_binary_missing"
+        next_action = "Install MCP runtime binary or keep this lane partial with explicit command-surface-only status."
+    else:
+        reason = "runtime_unavailable"
+        next_action = "Inspect MCP tool health report details and rerun make validate-free-mode-runtime."
     current_status = "healthy" if protocol_verified else "partial"
     return {
         "probe_executed": True,
@@ -329,11 +366,13 @@ def _probe_mcp_runtime() -> dict[str, Any]:
             "capability_advertisement": bool(manifest.get("capabilities", {}).get("tools")),
             "registered_tools_resources": len(manifest.get("capabilities", {}).get("tools", [])),
             "stdio_path_valid": manifest.get("transport") == "stdio",
-            "runtime_readiness": health.get("runtime_readiness"),
+            "runtime_readiness": runtime_readiness,
             "negotiation_status": health.get("negotiation", {}).get("initialize"),
             "full_protocol_runtime_verified": protocol_verified,
             "disabled_state_clarity": health.get("disabled_state_clarity", False),
-            "local_stdio_runtime_surface": health.get("local_stdio_runtime_surface", {}),
+            "local_stdio_runtime_surface": local_surface,
+            "reason": reason,
+            "next_action": next_action,
         },
         "current_status": current_status,
     }
@@ -345,20 +384,25 @@ def _probe_bounded_execution() -> dict[str, Any]:
 
     policy_present = _path_exists("services/exec/docker_runner.py") and _path_exists("services/exec/oi_bridge.py")
     docker_cmd = shutil.which("docker")
-    docker_probe = run_bounded("docker --version") if docker_cmd else {"returncode": 1, "stdout": "", "stderr": "docker missing"}
+    docker_probe = run_bounded("docker run --rm hello-world") if docker_cmd else {"returncode": 1, "stdout": "", "stderr": "docker missing"}
     oi_probe = run_open_interpreter_bounded("runtime probe")
     docker_runtime_verified = bool(docker_cmd) and docker_probe.get("returncode") == 0
     oi_policy_bounded = oi_probe.get("status") in {"not_enabled", "bounded_execution_only"}
     if docker_runtime_verified and oi_policy_bounded:
         reason = "bounded_runtime_verified"
+        next_action = "Docker bounded runtime and Open Interpreter bounded policy verified."
     elif not policy_present:
         reason = "policy_config_missing"
+        next_action = "Restore bounded execution policy files for docker_runner and oi_bridge."
     elif not docker_cmd:
         reason = "docker_binary_missing"
+        next_action = "Install Docker CLI/Engine and rerun make validate-free-mode-runtime."
     elif docker_probe.get("returncode") != 0:
-        reason = "docker_unreachable_or_daemon_unavailable"
+        reason = "docker_unreachable"
+        next_action = "Start/reach Docker daemon and rerun make validate-free-mode-runtime."
     else:
-        reason = "open_interpreter_policy_not_bounded"
+        reason = "bounded_policy_only"
+        next_action = "Keep Open Interpreter bounded-only policy enabled and verify bounded status."
     return {
         "probe_executed": True,
         "runtime_reachable": True,
@@ -372,6 +416,7 @@ def _probe_bounded_execution() -> dict[str, Any]:
             "open_interpreter_status": oi_probe.get("status"),
             "unrestricted_execution_default": False,
             "reason": reason,
+            "next_action": next_action,
         },
         "current_status": "healthy" if docker_runtime_verified and oi_policy_bounded else "partial",
     }
@@ -828,6 +873,18 @@ def build_free_mode_runtime_proof(
     required_components = [c.component_name for c in LOCKED_COMPONENTS if c.required_status == "required"]
     proven_required = [name for name in required_components if name in by_status["runtime_proven"]]
     core_ready = len(proven_required) == len(required_components)
+    partial_lane_details: list[dict[str, Any]] = []
+    for name in by_status["probe_partial"]:
+        probe = probes.get(name, {})
+        details = probe.get("probe_details", {})
+        partial_lane_details.append(
+            {
+                "component_name": name,
+                "reason": details.get("reason") or details.get("runtime_reason") or "partial_runtime_unproven",
+                "next_action": details.get("next_action", "Inspect probe details and rerun make validate-free-mode-runtime."),
+            }
+        )
+
     return {
         "assessment": "phase_3c_free_mode_runtime_proof",
         "runtime_proof_timestamp": subprocess.getoutput("date -u +%Y-%m-%dT%H:%M:%SZ"),
@@ -847,6 +904,7 @@ def build_free_mode_runtime_proof(
             "managed Langfuse SaaS",
         ],
         "probe_count": len([name for name, probe in probes.items() if probe.get("probe_executed")]),
+        "partial_lane_details": partial_lane_details,
     }
 def build_retrieval_literature_truth_report(probe_results: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     cfg = get_settings()

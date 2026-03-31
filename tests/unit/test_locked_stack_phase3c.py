@@ -42,6 +42,9 @@ def test_free_mode_runtime_proof_classifies_partial_honestly() -> None:
     assert "Qwen3-8B baseline worker" in proof["summary"]["probe_partial"]
     assert "MCP tool interface layer" in proof["summary"]["probe_partial"]
     assert "Docker/Open Interpreter bounded execution" in proof["summary"]["probe_partial"]
+    assert isinstance(proof["partial_lane_details"], list)
+    lean_lane = next(row for row in proof["partial_lane_details"] if row["component_name"] == "Lean 4 formal verifier")
+    assert lean_lane["reason"] == "lean_binary_missing"
 
 
 def test_phase3c_partial_and_blocked_counts_are_reported() -> None:

@@ -166,9 +166,11 @@
     "probe_details": {
       "verified": false,
       "verification_mode": "scaffold_generated_only",
+      "lane_state": "scaffold_generated_only",
       "reason": "lean_binary_missing",
       "proof_summary": "scaffold generated; verifier runtime unavailable",
-      "lean_file_path": "artifacts/locked_stack/lean_probe/proof.lean"
+      "lean_file_path": "artifacts/locked_stack/lean_probe/proof.lean",
+      "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime."
     }
   },
   {
@@ -233,7 +235,8 @@
       "runtime_reason": "runtime_binary_missing",
       "local_runtime_command_present": false,
       "selected_model": "",
-      "inference_excerpt": ""
+      "inference_excerpt": "",
+      "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime."
     }
   },
   {
@@ -290,7 +293,9 @@
         "mcp_binary_present": false,
         "all_commands_registered": true,
         "registered_command_count": 10
-      }
+      },
+      "reason": "registration_verified_protocol_unproven",
+      "next_action": "Run an end-to-end MCP initialize/negotiation session to promote to protocol runtime proof."
     }
   },
   {
@@ -312,7 +317,8 @@
       "open_interpreter_bounded_policy_proven": true,
       "open_interpreter_status": "not_enabled",
       "unrestricted_execution_default": false,
-      "reason": "docker_binary_missing"
+      "reason": "docker_binary_missing",
+      "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime."
     }
   }
 ]

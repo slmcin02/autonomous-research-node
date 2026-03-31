@@ -9,6 +9,15 @@ sys.path.append(str(Path(__file__).resolve().parents[1]))
 
 from services.orchestrator.research_artifacts import compare_runs_payload, load_run_artifacts, validate_all_artifacts
 
+CANONICAL_CONFIDENCE_LADDER = [
+    "proven",
+    "strongly_supported",
+    "moderately_supported",
+    "speculative",
+    "contradicted",
+    "insufficient_evidence",
+]
+
 
 def _print(payload: dict) -> None:
     print(json.dumps(payload, indent=2))
@@ -167,58 +176,74 @@ def main() -> int:
         tier_counts: dict[str, int] = {}
         for row in claims:
             tier = str(row.get("confidence_tier", "unknown"))
+            if tier == "weakly_supported":
+                tier = "moderately_supported"
             tier_counts[tier] = tier_counts.get(tier, 0) + 1
+        normalized_tier_counts = {tier: tier_counts.get(tier, 0) for tier in CANONICAL_CONFIDENCE_LADDER}
         recommendations = [
             row.get("recommended_next_action")
             for row in continuation.get("claims", [])
             if isinstance(row, dict) and row.get("recommended_next_action")
         ]
-        _print(
-            {
-                "ok": True,
-                "run_id": run_id,
-                "confidence_tier_counts": tier_counts,
-                "strongly_supported_claim_ids": [
-                    row.get("claim_id") for row in claims if row.get("confidence_tier") == "strongly_supported"
-                ],
-                "speculative_claim_ids": [row.get("claim_id") for row in claims if row.get("confidence_tier") == "speculative"],
-                "contradicted_claim_ids": [row.get("claim_id") for row in claims if row.get("confidence_tier") == "contradicted"],
-                "continuation_summary": {
-                    "continue_research_count": sum(
-                        1 for row in continuation.get("claims", []) if isinstance(row, dict) and row.get("continue_research") is True
-                    ),
-                    "require_stronger_verification_count": sum(
-                        1
-                        for row in continuation.get("claims", [])
-                        if isinstance(row, dict) and row.get("require_stronger_verification") is True
-                    ),
-                    "flag_adversarial_followup_count": sum(
-                        1
-                        for row in continuation.get("claims", [])
-                        if isinstance(row, dict) and row.get("flag_adversarial_followup") is True
-                    ),
-                    "recommended_next_actions": recommendations[:10],
-                },
-                "cross_domain_overview": {
-                    "claim_count": len(synthesis.get("claims", [])),
-                    "proof_level_count": sum(
-                        1
-                        for row in synthesis.get("claims", [])
-                        if isinstance(row, dict) and row.get("confidence_classification") == "proof_level"
-                    ),
-                    "high_confidence_support_count": sum(
-                        1
-                        for row in synthesis.get("claims", [])
-                        if isinstance(row, dict) and row.get("confidence_classification") == "high_confidence_support"
-                    ),
-                    "only_suggestive_count": sum(
-                        1
-                        for row in synthesis.get("claims", [])
-                        if isinstance(row, dict) and row.get("confidence_classification") == "only_suggestive"
-                    ),
-                },
-            }
-        )
+        payload = {
+            "ok": True,
+            "run_id": run_id,
+            "confidence_ladder": CANONICAL_CONFIDENCE_LADDER,
+            "confidence_tier_counts": normalized_tier_counts,
+            "strongly_supported_claim_ids": [row.get("claim_id") for row in claims if row.get("confidence_tier") == "strongly_supported"],
+            "speculative_claim_ids": [row.get("claim_id") for row in claims if row.get("confidence_tier") == "speculative"],
+            "contradicted_claim_ids": [row.get("claim_id") for row in claims if row.get("confidence_tier") == "contradicted"],
+            "continuation_summary": {
+                "continue_research_count": sum(
+                    1 for row in continuation.get("claims", []) if isinstance(row, dict) and row.get("continue_research") is True
+                ),
+                "require_stronger_verification_count": sum(
+                    1
+                    for row in continuation.get("claims", [])
+                    if isinstance(row, dict) and row.get("require_stronger_verification") is True
+                ),
+                "flag_adversarial_followup_count": sum(
+                    1
+                    for row in continuation.get("claims", [])
+                    if isinstance(row, dict) and row.get("flag_adversarial_followup") is True
+                ),
+                "recommended_next_actions": recommendations[:10],
+            },
+            "operator_summary": {
+                "proven": normalized_tier_counts["proven"],
+                "strongly_supported": normalized_tier_counts["strongly_supported"],
+                "moderately_supported": normalized_tier_counts["moderately_supported"],
+                "speculative": normalized_tier_counts["speculative"],
+                "contradicted": normalized_tier_counts["contradicted"],
+                "insufficient_evidence": normalized_tier_counts["insufficient_evidence"],
+                "continue_research_recommended": normalized_tier_counts["strongly_supported"] > 0
+                or normalized_tier_counts["moderately_supported"] > 0,
+                "next_research_actions": recommendations[:5],
+            },
+            "cross_domain_overview": {
+                "claim_count": len(synthesis.get("claims", [])),
+                "proof_level_count": sum(
+                    1
+                    for row in synthesis.get("claims", [])
+                    if isinstance(row, dict) and row.get("confidence_classification") == "proof_level"
+                ),
+                "high_confidence_support_count": sum(
+                    1
+                    for row in synthesis.get("claims", [])
+                    if isinstance(row, dict) and row.get("confidence_classification") == "high_confidence_support"
+                ),
+                "only_suggestive_count": sum(
+                    1
+                    for row in synthesis.get("claims", [])
+                    if isinstance(row, dict) and row.get("confidence_classification") == "only_suggestive"
+                ),
+            },
+        }
+        summary_path = Path(args.artifacts_dir) / "runs" / run_id / "confidence_continuation_summary.json"
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+        summary_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        payload["summary_artifact_path"] = str(summary_path)
+        _print(payload)
         return 0
 
     return 1
