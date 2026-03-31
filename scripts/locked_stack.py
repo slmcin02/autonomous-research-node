@@ -158,6 +158,7 @@ def quickstart_check(output_dir: Path) -> int:
         "operator_flow": [
             "make doctor",
             "make validate-free-mode-runtime",
+            "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
         ],
         "counts": {

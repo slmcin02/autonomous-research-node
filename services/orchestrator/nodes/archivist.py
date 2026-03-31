@@ -109,6 +109,9 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "upgrade_downgrade_rules": f"{artifacts_dir}/runs/{state.run_id}/upgrade_downgrade_rules.json",
         "experiment_queue": f"{artifacts_dir}/runs/{state.run_id}/experiment_queue.json",
         "experiment_program_summary": f"{artifacts_dir}/runs/{state.run_id}/experiment_program_summary.json",
+        "confidence_assessment_report": f"{artifacts_dir}/runs/{state.run_id}/confidence_assessment_report.json",
+        "cross_domain_synthesis_report": f"{artifacts_dir}/runs/{state.run_id}/cross_domain_synthesis_report.json",
+        "research_continuation_decision": f"{artifacts_dir}/runs/{state.run_id}/research_continuation_decision.json",
         "mode_capability_manifest": f"{artifacts_dir}/runs/{state.run_id}/mode_capability_manifest.json",
         "adapter_contract_results": f"{artifacts_dir}/runs/{state.run_id}/adapter_contract_results.json",
         "structural_parity_report": f"{artifacts_dir}/runs/{state.run_id}/structural_parity_report.json",
@@ -264,6 +267,9 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "upgrade_downgrade_rules": state.upgrade_downgrade_rules,
         "experiment_queue": state.experiment_queue,
         "experiment_program_summary": state.experiment_program_summary,
+        "confidence_assessment_report": getattr(state, "confidence_assessment_report", {}),
+        "cross_domain_synthesis_report": getattr(state, "cross_domain_synthesis_report", {}),
+        "research_continuation_decision": getattr(state, "research_continuation_decision", {}),
         "adversarial_critic_report": state.adversarial_critic_report,
         "alternate_explanations": state.alternate_explanations,
         "anti_self_confirmation_report": state.anti_self_confirmation_report,
@@ -363,12 +369,18 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     state.upgrade_downgrade_rules = list(experiment_artifacts["upgrade_downgrade_rules"].get("rules", []))
     state.experiment_queue = list(experiment_artifacts["experiment_queue"].get("queue", []))
     state.experiment_program_summary = experiment_artifacts["experiment_program_summary"]
+    state.confidence_assessment_report = experiment_artifacts["confidence_assessment_report"]
+    state.cross_domain_synthesis_report = experiment_artifacts["cross_domain_synthesis_report"]
+    state.research_continuation_decision = experiment_artifacts["research_continuation_decision"]
     final_result["experiment_registry"] = state.experiment_registry
     final_result["experiment_items"] = state.experiment_items
     final_result["claim_status_protocol"] = state.claim_status_protocol
     final_result["upgrade_downgrade_rules"] = state.upgrade_downgrade_rules
     final_result["experiment_queue"] = state.experiment_queue
     final_result["experiment_program_summary"] = state.experiment_program_summary
+    final_result["confidence_assessment_report"] = state.confidence_assessment_report
+    final_result["cross_domain_synthesis_report"] = state.cross_domain_synthesis_report
+    final_result["research_continuation_decision"] = state.research_continuation_decision
     trust_signal_summary = build_trust_signal_summary(
         artifacts=benchmark_artifact_view,
         benchmark_results=benchmark_results,
@@ -514,6 +526,9 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "upgrade_downgrade_rules": experiment_artifacts["upgrade_downgrade_rules"],
             "experiment_queue": experiment_artifacts["experiment_queue"],
             "experiment_program_summary": experiment_artifacts["experiment_program_summary"],
+            "confidence_assessment_report": experiment_artifacts["confidence_assessment_report"],
+            "cross_domain_synthesis_report": experiment_artifacts["cross_domain_synthesis_report"],
+            "research_continuation_decision": experiment_artifacts["research_continuation_decision"],
             "mode_capability_manifest": mode_capability_manifest,
             "adapter_contract_results": adapter_contract_results,
             "structural_parity_report": structural_parity_report,
@@ -763,6 +778,15 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
     )
     state.artifact_paths["experiment_program_summary"] = write_run_artifact(
         artifacts_dir, state.run_id, "experiment_program_summary", experiment_artifacts["experiment_program_summary"]
+    )
+    state.artifact_paths["confidence_assessment_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "confidence_assessment_report", experiment_artifacts["confidence_assessment_report"]
+    )
+    state.artifact_paths["cross_domain_synthesis_report"] = write_run_artifact(
+        artifacts_dir, state.run_id, "cross_domain_synthesis_report", experiment_artifacts["cross_domain_synthesis_report"]
+    )
+    state.artifact_paths["research_continuation_decision"] = write_run_artifact(
+        artifacts_dir, state.run_id, "research_continuation_decision", experiment_artifacts["research_continuation_decision"]
     )
     state.artifact_paths["mode_capability_manifest"] = write_run_artifact(
         artifacts_dir, state.run_id, "mode_capability_manifest", mode_capability_manifest

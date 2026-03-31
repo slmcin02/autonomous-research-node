@@ -36,6 +36,28 @@ make smoke
 make dev
 ```
 
+## Start here: shortest serious operator workflow
+
+Use this sequence when you want a fast but honest operator read on system health, free-mode runtime proof, confidence tiers, and next-step research actions:
+
+```bash
+# 1) health + free-mode status snapshot
+make doctor
+make quickstart-check
+make validate-free-mode-runtime
+
+# 2) run a bounded local-first research cycle (fallback by default)
+make run
+
+# 3) confidence + continuation policy inspection
+RUN_ID=<run_id> make confidence-status
+
+# 4) release readiness snapshot for the same run
+RUN_ID=<run_id> make release-status
+```
+
+This keeps free-first defaults, preserves optional paid paths as opt-in only, and separates **proof-level**, **strongly supported**, and **suggestive/speculative** outputs without silent overpromotion.
+
 ## Operational runbook (bootstrap wave)
 
 ### Boot fallback mode (local-first, no external runtime required)

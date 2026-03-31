@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from services.orchestrator.experiment_registry import CLAIM_STATUS_LADDER, build_experiment_artifacts
+from services.orchestrator.experiment_registry import CLAIM_STATUS_LADDER, CONFIDENCE_LADDER, build_experiment_artifacts
 from services.orchestrator.research_artifacts import (
     _artifact_highlight,
     validate_claim_status_protocol,
@@ -113,3 +113,83 @@ def test_compare_highlights_include_experiment_bundle_changes() -> None:
     highlight = _artifact_highlight("experiment_items", left, right)
     assert highlight["priority_changes"][0]["experiment_id"] == "exp-1"
     assert highlight["status_path_changes"][0]["right_target"] == "weakened"
+
+
+def test_confidence_ladder_and_correlation_only_no_overpromotion() -> None:
+    generated = build_experiment_artifacts(
+        run_id="run_conf",
+        selected_claim_ledger=[
+            {
+                "claim_id": "c_corr",
+                "hypothesis_id": "h1",
+                "claim_text": "Correlated but unproven relationship",
+                "verdict": "supported",
+                "coverage_score": 0.82,
+                "contradiction_severity": "minor",
+                "evidence_balance": 0.4,
+                "support_evidence_ids": ["e1", "e2", "e3"],
+                "contradicting_evidence_ids": [],
+                "correlation_only": True,
+            }
+        ],
+        evidence_gap_records=[],
+        carryover_unresolved_items=[],
+        reused_prior_run_items={},
+        prior_run_memory_snapshots=[],
+        agenda_items=[],
+        benchmark_results={},
+        acceptance_gate_results={},
+        top_k=1,
+    )
+    confidence = generated["confidence_assessment_report"]
+    assert confidence["confidence_ladder"] == CONFIDENCE_LADDER
+    claim = confidence["claims"][0]
+    assert claim["correlation_only"] is True
+    assert claim["confidence_tier"] != "strongly_supported"
+
+    continuation = generated["research_continuation_decision"]["claims"][0]
+    assert continuation["continue_research"] is True
+    assert continuation["require_stronger_verification"] is True
+
+
+def test_strongly_supported_vs_speculative_stay_separate() -> None:
+    generated = build_experiment_artifacts(
+        run_id="run_sep",
+        selected_claim_ledger=[
+            {
+                "claim_id": "c_strong",
+                "hypothesis_id": "h1",
+                "claim_text": "Convergent support claim",
+                "verdict": "supported",
+                "coverage_score": 0.8,
+                "contradiction_severity": "none",
+                "evidence_balance": 0.5,
+                "support_evidence_ids": ["e1", "e2"],
+                "contradicting_evidence_ids": [],
+                "causal_signal_present": True,
+                "benchmark_signal_present": True,
+            },
+            {
+                "claim_id": "c_spec",
+                "hypothesis_id": "h1",
+                "claim_text": "Mixed signal claim",
+                "verdict": "mixed",
+                "coverage_score": 0.5,
+                "contradiction_severity": "moderate",
+                "evidence_balance": 0.01,
+                "support_evidence_ids": ["e3"],
+                "contradicting_evidence_ids": ["e4"],
+            },
+        ],
+        evidence_gap_records=[],
+        carryover_unresolved_items=[],
+        reused_prior_run_items={},
+        prior_run_memory_snapshots=[],
+        agenda_items=[],
+        benchmark_results={},
+        acceptance_gate_results={},
+        top_k=2,
+    )
+    by_id = {row["claim_id"]: row for row in generated["confidence_assessment_report"]["claims"]}
+    assert by_id["c_strong"]["confidence_tier"] == "strongly_supported"
+    assert by_id["c_spec"]["confidence_tier"] == "speculative"

@@ -16,6 +16,16 @@ CLAIM_STATUS_LADDER = [
     "unsupported",
 ]
 STATUS_INDEX = {status: idx for idx, status in enumerate(CLAIM_STATUS_LADDER)}
+CONFIDENCE_LADDER = [
+    "proven",
+    "strongly_supported",
+    "moderately_supported",
+    "weakly_supported",
+    "speculative",
+    "contradicted",
+    "insufficient_evidence",
+]
+CONFIDENCE_INDEX = {status: idx for idx, status in enumerate(CONFIDENCE_LADDER)}
 EXPERIMENT_TYPES = {
     "claim_verification_test",
     "claim_falsification_test",
@@ -67,6 +77,150 @@ def _resolve_status_from_claim(claim: dict[str, Any]) -> str:
             return "tentative"
         return "unresolved"
     return "tentative"
+
+
+def _resolve_confidence_tier(claim: dict[str, Any]) -> str:
+    verdict = str(claim.get("verdict", "")).lower()
+    coverage = float(claim.get("coverage_score", 0.0) or 0.0)
+    contradiction = str(claim.get("contradiction_severity", "none")).lower()
+    balance = float(claim.get("evidence_balance", 0.0) or 0.0)
+    support_refs = len(claim.get("support_evidence_ids", []) or [])
+    contradiction_refs = len(claim.get("contradicting_evidence_ids", []) or [])
+    correlation_only = bool(claim.get("correlation_only", False))
+    if verdict == "unsupported":
+        return "contradicted"
+    if contradiction in {"major", "moderate"} and balance < -0.2:
+        return "contradicted"
+    if verdict == "supported":
+        if correlation_only:
+            if coverage >= 0.55 and contradiction in {"none", "minor"}:
+                return "moderately_supported"
+            return "weakly_supported"
+        if coverage >= 0.9 and contradiction == "none" and support_refs >= 3:
+            return "proven"
+        if coverage >= 0.7 and contradiction in {"none", "minor"} and support_refs >= 2:
+            return "strongly_supported"
+        if coverage >= 0.45:
+            return "moderately_supported"
+        return "weakly_supported"
+    if verdict == "mixed":
+        return "speculative"
+    if coverage < 0.25 and support_refs == 0 and contradiction_refs == 0:
+        return "insufficient_evidence"
+    if verdict == "unresolved":
+        if support_refs > 0 and contradiction_refs == 0:
+            return "weakly_supported"
+        return "insufficient_evidence"
+    return "speculative"
+
+
+def _cross_domain_synthesis(claim: dict[str, Any]) -> dict[str, Any]:
+    support_refs = list(claim.get("support_evidence_ids", []) or [])
+    contradiction_refs = list(claim.get("contradicting_evidence_ids", []) or [])
+    coverage = float(claim.get("coverage_score", 0.0) or 0.0)
+    contradiction = str(claim.get("contradiction_severity", "none")).lower()
+    balance = float(claim.get("evidence_balance", 0.0) or 0.0)
+    correlation_only = bool(claim.get("correlation_only", False))
+    causal_signal = bool(claim.get("causal_signal_present", False))
+    benchmark_signal = bool(claim.get("benchmark_signal_present", False))
+
+    domains_used = sorted(
+        {
+            "literature_findings",
+            "retrieval_evidence",
+            "adversarial_objections",
+            *(("causal_lane_output",) if causal_signal else ()),
+            *(("benchmark_or_experiments",) if benchmark_signal else ()),
+            *(("graph_provenance_connections",) if bool(claim.get("graph_signal_present", support_refs)) else ()),
+        }
+    )
+    convergence_signals: list[str] = []
+    if support_refs:
+        convergence_signals.append(f"retrieval_support_refs={len(support_refs)}")
+    if coverage >= 0.6:
+        convergence_signals.append(f"coverage_score={coverage}")
+    if balance > 0.2:
+        convergence_signals.append(f"evidence_balance={balance}")
+    if causal_signal:
+        convergence_signals.append("causal_lane_consistent")
+    if benchmark_signal:
+        convergence_signals.append("benchmark_signal_consistent")
+
+    strongest_objections: list[str] = []
+    if contradiction_refs:
+        strongest_objections.append(f"contradicting_refs={len(contradiction_refs)}")
+    if contradiction in {"major", "moderate"}:
+        strongest_objections.append(f"contradiction_severity={contradiction}")
+
+    only_suggestive = bool(correlation_only or (support_refs and not (causal_signal or benchmark_signal)))
+    proof_level = bool(
+        (not correlation_only)
+        and len(support_refs) >= 3
+        and coverage >= 0.9
+        and contradiction == "none"
+        and (causal_signal or benchmark_signal)
+    )
+    high_confidence_support = bool(
+        (not proof_level)
+        and (not correlation_only)
+        and len(support_refs) >= 2
+        and coverage >= 0.65
+        and contradiction in {"none", "minor"}
+        and (causal_signal or benchmark_signal)
+    )
+    confidence_class = "only_suggestive"
+    if proof_level:
+        confidence_class = "proof_level"
+    elif high_confidence_support:
+        confidence_class = "high_confidence_support"
+
+    return {
+        "evidence_domains_used": domains_used,
+        "convergence_signals": convergence_signals,
+        "contradictions": strongest_objections,
+        "contradiction_count": len(contradiction_refs),
+        "uncertainty": {
+            "correlation_only": correlation_only,
+            "coverage_score": coverage,
+            "evidence_balance": balance,
+        },
+        "confidence_classification": confidence_class,
+        "proof_level": proof_level,
+        "high_confidence_support": high_confidence_support,
+        "only_suggestive": only_suggestive,
+    }
+
+
+def _continuation_decision(*, claim: dict[str, Any], confidence_tier: str, synthesis: dict[str, Any]) -> dict[str, Any]:
+    contradiction_count = int(synthesis.get("contradiction_count", 0) or 0)
+    correlation_only = bool((synthesis.get("uncertainty") or {}).get("correlation_only"))
+    high_confidence = bool(synthesis.get("high_confidence_support") or synthesis.get("proof_level"))
+    promote = False
+    demote = False
+    action = "continue_research_with_adversarial_checks"
+
+    if confidence_tier == "proven":
+        action = "maintain_as_proven_and_monitor"
+        promote = True
+    elif confidence_tier == "strongly_supported":
+        action = "promote_to_high_confidence_tracking"
+        promote = True
+    elif confidence_tier in {"contradicted", "insufficient_evidence"}:
+        demote = True
+        action = "demote_and_run_adversarial_followup"
+    elif correlation_only:
+        action = "require_stronger_verification_before_promotion"
+
+    if contradiction_count > 0 and high_confidence:
+        action = "flag_for_adversarial_followup"
+    return {
+        "continue_research": confidence_tier != "contradicted",
+        "promote_tracking": promote and not correlation_only,
+        "demote_tracking": demote,
+        "flag_adversarial_followup": contradiction_count > 0 or correlation_only,
+        "require_stronger_verification": correlation_only or confidence_tier in {"weakly_supported", "speculative"},
+        "recommended_next_action": action,
+    }
 
 
 def _priority_score(
@@ -236,6 +390,9 @@ def build_experiment_artifacts(
 
     claim_status_protocol: list[dict[str, Any]] = []
     experiment_items: list[dict[str, Any]] = []
+    confidence_assessments: list[dict[str, Any]] = []
+    cross_domain_syntheses: list[dict[str, Any]] = []
+    continuation_decisions: list[dict[str, Any]] = []
 
     for claim in selected_claim_ledger:
         claim_id = claim.get("claim_id")
@@ -280,6 +437,10 @@ def build_experiment_artifacts(
             benchmark_failed=benchmark_failed,
             carryover_unresolved=carryover_unresolved,
         )
+        confidence_tier = _resolve_confidence_tier(claim)
+        synthesis = _cross_domain_synthesis(claim)
+        continuation = _continuation_decision(claim=claim, confidence_tier=confidence_tier, synthesis=synthesis)
+        correlation_only = bool(synthesis.get("uncertainty", {}).get("correlation_only"))
         experiment_id = _stable_experiment_id(
             run_id=run_id,
             claim_id=str(claim_id),
@@ -338,6 +499,41 @@ def build_experiment_artifacts(
                 "claim_text": claim_text,
                 "protocol": protocol,
                 "linked_experiment_ids": [experiment_id],
+            }
+        )
+        confidence_assessments.append(
+            {
+                "claim_id": claim_id,
+                "hypothesis_id": claim.get("hypothesis_id"),
+                "claim_text": claim_text,
+                "confidence_tier": confidence_tier,
+                "confidence_ladder": CONFIDENCE_LADDER,
+                "strict_proven": confidence_tier == "proven",
+                "correlation_only": correlation_only,
+                "correlation_promotion_allowed": not correlation_only,
+                "strongest_supporting_signals": list(synthesis.get("convergence_signals", []))[:5],
+                "strongest_objections": list(synthesis.get("contradictions", []))[:5],
+                "contradiction_count": synthesis.get("contradiction_count", 0),
+                "explicit_rationale": (
+                    "Correlation-only signals are never auto-promoted above weak/moderate support."
+                    if correlation_only
+                    else "Cross-domain convergence and contradiction checks evaluated."
+                ),
+            }
+        )
+        cross_domain_syntheses.append(
+            {
+                "claim_id": claim_id,
+                "hypothesis_id": claim.get("hypothesis_id"),
+                **synthesis,
+            }
+        )
+        continuation_decisions.append(
+            {
+                "claim_id": claim_id,
+                "hypothesis_id": claim.get("hypothesis_id"),
+                "confidence_tier": confidence_tier,
+                **continuation,
             }
         )
 
@@ -499,5 +695,21 @@ def build_experiment_artifacts(
             "most_downgrade_risk_claims": downgrade_risk_claims,
             "persistent_unresolved_claim_lines": persistent_unresolved,
             "deferred_experiments": deferred,
+        },
+        "confidence_assessment_report": {
+            "run_id": run_id,
+            "generated_at_utc": _now_iso(),
+            "confidence_ladder": CONFIDENCE_LADDER,
+            "claims": confidence_assessments,
+        },
+        "cross_domain_synthesis_report": {
+            "run_id": run_id,
+            "generated_at_utc": _now_iso(),
+            "claims": cross_domain_syntheses,
+        },
+        "research_continuation_decision": {
+            "run_id": run_id,
+            "generated_at_utc": _now_iso(),
+            "claims": continuation_decisions,
         },
     }
