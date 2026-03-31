@@ -52,6 +52,9 @@ def main() -> int:
     p_workflow = sub.add_parser("workflow", parents=[common], aliases=["inspect-workflow"])
     p_workflow.add_argument("--run-id", required=True)
 
+    p_confidence = sub.add_parser("confidence-status", parents=[common], aliases=["confidence"])
+    p_confidence.add_argument("--run-id", default=None)
+
     args = parser.parse_args()
 
     if args.cmd == "registry":
@@ -144,6 +147,78 @@ def main() -> int:
     if args.cmd in {"workflow", "inspect-workflow"}:
         artifacts = load_run_artifacts(args.artifacts_dir, args.run_id)
         _print({"run_id": args.run_id, "operator_workflow_summary": artifacts.get("operator_workflow_summary", {})})
+        return 0
+
+    if args.cmd in {"confidence-status", "confidence"}:
+        run_id = args.run_id
+        if not run_id:
+            registry_path = Path(args.artifacts_dir) / "run_registry.json"
+            payload = json.loads(registry_path.read_text(encoding="utf-8")) if registry_path.exists() else {"runs": []}
+            runs = [row for row in payload.get("runs", []) if isinstance(row, dict) and row.get("run_id")]
+            run_id = runs[-1]["run_id"] if runs else None
+        if not run_id:
+            _print({"ok": False, "error": "no runs available", "next_action": "Run make run or provide --run-id"})
+            return 1
+        artifacts = load_run_artifacts(args.artifacts_dir, run_id)
+        confidence = artifacts.get("confidence_assessment_report", {})
+        continuation = artifacts.get("research_continuation_decision", {})
+        synthesis = artifacts.get("cross_domain_synthesis_report", {})
+        claims = list(confidence.get("claims", []))
+        tier_counts: dict[str, int] = {}
+        for row in claims:
+            tier = str(row.get("confidence_tier", "unknown"))
+            tier_counts[tier] = tier_counts.get(tier, 0) + 1
+        recommendations = [
+            row.get("recommended_next_action")
+            for row in continuation.get("claims", [])
+            if isinstance(row, dict) and row.get("recommended_next_action")
+        ]
+        _print(
+            {
+                "ok": True,
+                "run_id": run_id,
+                "confidence_tier_counts": tier_counts,
+                "strongly_supported_claim_ids": [
+                    row.get("claim_id") for row in claims if row.get("confidence_tier") == "strongly_supported"
+                ],
+                "speculative_claim_ids": [row.get("claim_id") for row in claims if row.get("confidence_tier") == "speculative"],
+                "contradicted_claim_ids": [row.get("claim_id") for row in claims if row.get("confidence_tier") == "contradicted"],
+                "continuation_summary": {
+                    "continue_research_count": sum(
+                        1 for row in continuation.get("claims", []) if isinstance(row, dict) and row.get("continue_research") is True
+                    ),
+                    "require_stronger_verification_count": sum(
+                        1
+                        for row in continuation.get("claims", [])
+                        if isinstance(row, dict) and row.get("require_stronger_verification") is True
+                    ),
+                    "flag_adversarial_followup_count": sum(
+                        1
+                        for row in continuation.get("claims", [])
+                        if isinstance(row, dict) and row.get("flag_adversarial_followup") is True
+                    ),
+                    "recommended_next_actions": recommendations[:10],
+                },
+                "cross_domain_overview": {
+                    "claim_count": len(synthesis.get("claims", [])),
+                    "proof_level_count": sum(
+                        1
+                        for row in synthesis.get("claims", [])
+                        if isinstance(row, dict) and row.get("confidence_classification") == "proof_level"
+                    ),
+                    "high_confidence_support_count": sum(
+                        1
+                        for row in synthesis.get("claims", [])
+                        if isinstance(row, dict) and row.get("confidence_classification") == "high_confidence_support"
+                    ),
+                    "only_suggestive_count": sum(
+                        1
+                        for row in synthesis.get("claims", [])
+                        if isinstance(row, dict) and row.get("confidence_classification") == "only_suggestive"
+                    ),
+                },
+            }
+        )
         return 0
 
     return 1

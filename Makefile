@@ -15,6 +15,7 @@
 	run-benchmark-corpus validate-benchmark-artifacts inspect-promotion-decision compare-benchmark-bundles \
 	generate-adversarial-critic-outputs inspect-alternate-explanations inspect-winner-survival-report validate-adversarial-artifacts compare-adversarial-bundles \
 	inspect-run-registry inspect-resumable-runs inspect-review-packets inspect-promotion-execution \
+	confidence-status \
 	validate-operator-artifacts compare-operator-bundles \
 	replay-run-bundle validate-bundle-integrity inspect-recovery-report inspect-performance-budget inspect-release-readiness compare-hardening-bundles \
 	release-candidate-audit inspect-release-candidate inspect-compatibility-checks inspect-canonical-field-map inspect-operator-workflow compare-release-bundles \
@@ -380,3 +381,6 @@ doctor:
 
 quickstart-check:
 	python scripts/locked_stack.py quickstart-check
+
+confidence-status:
+	python scripts/operator_tools.py confidence-status --artifacts-dir $${ARTIFACTS_DIR:-artifacts} $${RUN_ID:+--run-id $$RUN_ID}

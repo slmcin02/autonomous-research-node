@@ -42,6 +42,9 @@ EXPECTED_ARTIFACTS = (
     "upgrade_downgrade_rules",
     "experiment_queue",
     "experiment_program_summary",
+    "confidence_assessment_report",
+    "cross_domain_synthesis_report",
+    "research_continuation_decision",
     "mode_capability_manifest",
     "adapter_contract_results",
     "structural_parity_report",
@@ -111,6 +114,15 @@ CLAIM_STATUS_LADDER = [
     "unresolved",
     "weakened",
     "unsupported",
+]
+CONFIDENCE_LADDER = [
+    "proven",
+    "strongly_supported",
+    "moderately_supported",
+    "weakly_supported",
+    "speculative",
+    "contradicted",
+    "insufficient_evidence",
 ]
 
 
@@ -803,6 +815,73 @@ def validate_experiment_program_summary(payload: dict[str, Any]) -> list[str]:
     return errors
 
 
+def validate_confidence_assessment_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    if payload.get("confidence_ladder") != CONFIDENCE_LADDER:
+        errors.append("confidence_ladder must match canonical ladder")
+    claims = payload.get("claims")
+    if not isinstance(claims, list):
+        errors.append("claims must be a list")
+        return errors
+    for idx, row in enumerate(claims):
+        if not isinstance(row, dict):
+            errors.append(f"claims[{idx}] must be an object")
+            continue
+        if row.get("confidence_tier") not in CONFIDENCE_LADDER:
+            errors.append(f"claims[{idx}].confidence_tier must be in canonical ladder")
+        if row.get("correlation_only") and row.get("confidence_tier") == "strongly_supported":
+            errors.append(f"claims[{idx}] correlation_only cannot be strongly_supported")
+    return errors
+
+
+def validate_cross_domain_synthesis_report(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    claims = payload.get("claims")
+    if not isinstance(claims, list):
+        errors.append("claims must be a list")
+        return errors
+    allowed = {"proof_level", "high_confidence_support", "only_suggestive"}
+    for idx, row in enumerate(claims):
+        if not isinstance(row, dict):
+            errors.append(f"claims[{idx}] must be an object")
+            continue
+        if not isinstance(row.get("evidence_domains_used"), list):
+            errors.append(f"claims[{idx}].evidence_domains_used must be a list")
+        if row.get("confidence_classification") not in allowed:
+            errors.append(f"claims[{idx}].confidence_classification must be one of {sorted(allowed)}")
+    return errors
+
+
+def validate_research_continuation_decision(payload: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    if not payload.get("run_id"):
+        errors.append("missing run_id")
+    claims = payload.get("claims")
+    if not isinstance(claims, list):
+        errors.append("claims must be a list")
+        return errors
+    for idx, row in enumerate(claims):
+        if not isinstance(row, dict):
+            errors.append(f"claims[{idx}] must be an object")
+            continue
+        for field in (
+            "continue_research",
+            "promote_tracking",
+            "demote_tracking",
+            "flag_adversarial_followup",
+            "require_stronger_verification",
+        ):
+            if not isinstance(row.get(field), bool):
+                errors.append(f"claims[{idx}].{field} must be a bool")
+        if not isinstance(row.get("recommended_next_action"), str):
+            errors.append(f"claims[{idx}].recommended_next_action must be a string")
+    return errors
+
+
 def validate_mode_capability_manifest(payload: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     if not payload.get("run_id"):
@@ -1266,6 +1345,9 @@ def validate_all_artifacts(artifacts: dict[str, dict[str, Any]]) -> list[Validat
         "upgrade_downgrade_rules": validate_upgrade_downgrade_rules,
         "experiment_queue": validate_experiment_queue,
         "experiment_program_summary": validate_experiment_program_summary,
+        "confidence_assessment_report": validate_confidence_assessment_report,
+        "cross_domain_synthesis_report": validate_cross_domain_synthesis_report,
+        "research_continuation_decision": validate_research_continuation_decision,
         "mode_capability_manifest": validate_mode_capability_manifest,
         "adapter_contract_results": validate_adapter_contract_results,
         "structural_parity_report": validate_structural_parity_report,
@@ -1885,6 +1967,32 @@ def _cross_artifact_consistency_checks(artifacts: dict[str, dict[str, Any]]) -> 
                     message="source_run_id not present in run_registry parent_run_lineage",
                 )
             )
+
+    confidence_rows = available.get("confidence_assessment_report", {}).get("claims", [])
+    continuation_rows = available.get("research_continuation_decision", {}).get("claims", [])
+    continuation_map = {
+        row.get("claim_id"): row for row in continuation_rows if isinstance(row, dict) and row.get("claim_id")
+    }
+    for row in confidence_rows:
+        if not isinstance(row, dict):
+            continue
+        claim_id = row.get("claim_id")
+        if row.get("correlation_only") and row.get("confidence_tier") in {"proven", "strongly_supported"}:
+            errors.append(
+                ValidationErrorDetail(
+                    artifact="confidence_assessment_report",
+                    message="correlation_only claim cannot be promoted to proven/strongly_supported",
+                )
+            )
+        if claim_id in continuation_map:
+            continuation = continuation_map[claim_id]
+            if row.get("confidence_tier") == "contradicted" and continuation.get("continue_research"):
+                errors.append(
+                    ValidationErrorDetail(
+                        artifact="research_continuation_decision",
+                        message="contradicted claims cannot recommend continue_research=true",
+                    )
+                )
 
     return errors
 
