@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import shlex
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -126,7 +129,7 @@ def mcp_capability_manifest() -> dict:
         "transport": "stdio",
         "local_only": True,
         "cloud_dependency": "none",
-        "runtime_readiness": "manifest_only",
+        "runtime_readiness": "manifest_and_registration_verified",
         "manifest_generation": True,
         "stdio_local_path_valid": True,
         "capabilities": {
@@ -136,18 +139,41 @@ def mcp_capability_manifest() -> dict:
     }
 
 
+def _command_runtime_state(command: str) -> str:
+    parts = shlex.split(command)
+    if not parts:
+        return "blocked"
+    executable = parts[0]
+    if executable in {"python", "python3"}:
+        if len(parts) < 2:
+            return "blocked"
+        script_path = Path(parts[1])
+        return "registered" if script_path.exists() else "blocked"
+    return "registered" if shutil.which(executable) else "blocked"
+
+
 def mcp_tool_health_report() -> dict:
     tools = mcp_capability_manifest()["capabilities"]["tools"]
+    command_states = {_tool["name"]: _command_runtime_state(_tool["command"]) for _tool in tools}
+    all_commands_registered = all(state == "registered" for state in command_states.values())
+    mcp_binary_present = bool(shutil.which("mcp"))
     runtime_state = "command_present_only"
     if all(tool["protocol_ready"] for tool in tools):
         runtime_state = "protocol_runtime_verified"
-    elif any(tool["protocol_ready"] for tool in tools):
-        runtime_state = "partially_runtime_verified"
+    elif all_commands_registered:
+        runtime_state = "manifest_and_registration_verified"
+
+    negotiation_state = "manifest_advertised_only"
+    if mcp_binary_present and all_commands_registered:
+        negotiation_state = "initialize_surface_ready"
+    if runtime_state == "protocol_runtime_verified":
+        negotiation_state = "protocol_runtime_verified"
+
     return {
         "negotiation": {
-            "initialize": "manifest_advertised",
+            "initialize": negotiation_state,
             "capabilities_advertised": True,
-            "full_mcp_runtime_verified": False,
+            "full_mcp_runtime_verified": runtime_state == "protocol_runtime_verified",
         },
         "manifest_generation": True,
         "capability_advertisement": bool(tools),
@@ -158,6 +184,12 @@ def mcp_tool_health_report() -> dict:
         "disabled_state_clarity": all((tool["available"] or bool(tool["disabled_reason"])) for tool in tools),
         "no_cost_local_usage_path": True,
         "runtime_readiness": runtime_state,
+        "local_stdio_runtime_surface": {
+            "mcp_binary_present": mcp_binary_present,
+            "all_commands_registered": all_commands_registered,
+            "registered_command_count": len([state for state in command_states.values() if state == "registered"]),
+        },
+        "command_states": command_states,
         "tools": tools,
     }
 
@@ -165,4 +197,4 @@ def mcp_tool_health_report() -> dict:
 def run_mcp_adapter() -> str:
     manifest = mcp_capability_manifest()
     count = len(manifest["capabilities"]["tools"])
-    return f"mcp manifest adapter ready ({count} entries, runtime=manifest_only)"
+    return f"mcp manifest adapter ready ({count} entries, runtime={manifest['runtime_readiness']})"

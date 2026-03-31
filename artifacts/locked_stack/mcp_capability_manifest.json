@@ -2,7 +2,7 @@
   "transport": "stdio",
   "local_only": true,
   "cloud_dependency": "none",
-  "runtime_readiness": "manifest_only",
+  "runtime_readiness": "manifest_and_registration_verified",
   "manifest_generation": true,
   "stdio_local_path_valid": true,
   "capabilities": {

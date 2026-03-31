@@ -1,6 +1,6 @@
 {
   "negotiation": {
-    "initialize": "manifest_advertised",
+    "initialize": "manifest_advertised_only",
     "capabilities_advertised": true,
     "full_mcp_runtime_verified": false
   },
@@ -14,7 +14,24 @@
   "registration_state_valid": true,
   "disabled_state_clarity": true,
   "no_cost_local_usage_path": true,
-  "runtime_readiness": "command_present_only",
+  "runtime_readiness": "manifest_and_registration_verified",
+  "local_stdio_runtime_surface": {
+    "mcp_binary_present": false,
+    "all_commands_registered": true,
+    "registered_command_count": 10
+  },
+  "command_states": {
+    "run_compare": "registered",
+    "release_smoke_matrix": "registered",
+    "inspect_release_polish": "registered",
+    "validate_artifacts": "registered",
+    "inspect_release_candidate": "registered",
+    "replay_run_bundle": "registered",
+    "inspect_operator_workflow": "registered",
+    "inspect_stack_contract": "registered",
+    "inspect_component_health": "registered",
+    "inspect_cost_governance": "registered"
+  },
   "tools": [
     {
       "name": "run_compare",

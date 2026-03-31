@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import shutil
 import subprocess
 import uuid
@@ -215,6 +216,165 @@ def _importable(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
 def _path_exists(path: str) -> bool:
     return Path(path).exists()
+
+
+def _probe_lean_runtime(cfg: Any) -> dict[str, Any]:
+    from services.formal.lean_runner import verify_statement
+
+    proof = verify_statement("runtime probe", str(Path(cfg.artifacts_dir) / "locked_stack" / "lean_probe"))
+    verified = bool(proof.get("verified"))
+    verification_mode = proof.get("verification_mode", "unknown")
+    reason = proof.get("reason", "unknown")
+    if not verified and verification_mode == "scaffold_generated_only":
+        reason = "lean_binary_missing"
+    elif not verified and verification_mode == "lean_verification_failed":
+        reason = "lean_verification_failed"
+    return {
+        "probe_executed": True,
+        "runtime_reachable": verification_mode != "scaffold_generated_only",
+        "validation_pass": verified,
+        "probe_details": {
+            "verified": verified,
+            "verification_mode": verification_mode,
+            "reason": reason,
+            "proof_summary": proof.get("proof_summary", ""),
+            "lean_file_path": proof.get("lean_file_path", ""),
+        },
+        "current_status": "healthy" if verified else "partial",
+    }
+
+
+def _probe_qwen_runtime() -> dict[str, Any]:
+    model_contract_present = _path_exists("services/common/model.py")
+    ollama_cmd = shutil.which("ollama")
+    runtime_reason = "contract_only" if model_contract_present else "contract_missing"
+    runtime_verified = False
+    selected_model = ""
+    inference_excerpt = ""
+    if not model_contract_present:
+        return {
+            "probe_executed": True,
+            "runtime_reachable": False,
+            "validation_pass": False,
+            "probe_details": {
+                "provider": "local_worker_contract",
+                "implementation_path": "services/common/model.py",
+                "runtime_reason": runtime_reason,
+                "local_runtime_command_present": bool(ollama_cmd),
+            },
+            "current_status": "blocked",
+        }
+    if not ollama_cmd:
+        runtime_reason = "runtime_binary_missing"
+    else:
+        list_result = subprocess.run([ollama_cmd, "list"], capture_output=True, text=True, check=False, timeout=10)
+        if list_result.returncode != 0:
+            runtime_reason = "local_runtime_unavailable"
+        else:
+            lines = [line.strip() for line in list_result.stdout.splitlines() if line.strip()]
+            for line in lines[1:]:
+                model_name = line.split()[0]
+                lower = model_name.lower()
+                if "qwen3" in lower and "8b" in lower:
+                    selected_model = model_name
+                    break
+            if not selected_model:
+                runtime_reason = "model_not_installed"
+            else:
+                run_result = subprocess.run(
+                    [ollama_cmd, "run", selected_model, "Respond with exactly: runtime_ok"],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=45,
+                )
+                output = (run_result.stdout + "\n" + run_result.stderr).strip()
+                inference_excerpt = re.sub(r"\s+", " ", output)[:200]
+                if run_result.returncode == 0 and "runtime_ok" in output.lower():
+                    runtime_verified = True
+                    runtime_reason = "local_inference_verified"
+                elif run_result.returncode != 0:
+                    runtime_reason = "local_runtime_unavailable"
+                else:
+                    runtime_reason = "inference_failed"
+    return {
+        "probe_executed": True,
+        "runtime_reachable": model_contract_present,
+        "validation_pass": runtime_verified,
+        "probe_details": {
+            "provider": "local_worker_contract",
+            "implementation_path": "services/common/model.py",
+            "runtime_reason": runtime_reason,
+            "local_runtime_command_present": bool(ollama_cmd),
+            "selected_model": selected_model,
+            "inference_excerpt": inference_excerpt,
+        },
+        "current_status": "healthy" if runtime_verified else "partial",
+    }
+
+
+def _probe_mcp_runtime() -> dict[str, Any]:
+    from services.intake.mcp_server import mcp_capability_manifest, mcp_tool_health_report
+
+    manifest = mcp_capability_manifest()
+    health = mcp_tool_health_report()
+    protocol_verified = health.get("negotiation", {}).get("full_mcp_runtime_verified", False)
+    current_status = "healthy" if protocol_verified else "partial"
+    return {
+        "probe_executed": True,
+        "runtime_reachable": True,
+        "validation_pass": bool(protocol_verified),
+        "probe_details": {
+            "manifest_generation": True,
+            "capability_advertisement": bool(manifest.get("capabilities", {}).get("tools")),
+            "registered_tools_resources": len(manifest.get("capabilities", {}).get("tools", [])),
+            "stdio_path_valid": manifest.get("transport") == "stdio",
+            "runtime_readiness": health.get("runtime_readiness"),
+            "negotiation_status": health.get("negotiation", {}).get("initialize"),
+            "full_protocol_runtime_verified": protocol_verified,
+            "disabled_state_clarity": health.get("disabled_state_clarity", False),
+            "local_stdio_runtime_surface": health.get("local_stdio_runtime_surface", {}),
+        },
+        "current_status": current_status,
+    }
+
+
+def _probe_bounded_execution() -> dict[str, Any]:
+    from services.exec.docker_runner import run_bounded
+    from services.exec.oi_bridge import run_open_interpreter_bounded
+
+    policy_present = _path_exists("services/exec/docker_runner.py") and _path_exists("services/exec/oi_bridge.py")
+    docker_cmd = shutil.which("docker")
+    docker_probe = run_bounded("docker --version") if docker_cmd else {"returncode": 1, "stdout": "", "stderr": "docker missing"}
+    oi_probe = run_open_interpreter_bounded("runtime probe")
+    docker_runtime_verified = bool(docker_cmd) and docker_probe.get("returncode") == 0
+    oi_policy_bounded = oi_probe.get("status") in {"not_enabled", "bounded_execution_only"}
+    if docker_runtime_verified and oi_policy_bounded:
+        reason = "bounded_runtime_verified"
+    elif not policy_present:
+        reason = "policy_config_missing"
+    elif not docker_cmd:
+        reason = "docker_binary_missing"
+    elif docker_probe.get("returncode") != 0:
+        reason = "docker_unreachable_or_daemon_unavailable"
+    else:
+        reason = "open_interpreter_policy_not_bounded"
+    return {
+        "probe_executed": True,
+        "runtime_reachable": True,
+        "validation_pass": docker_runtime_verified and oi_policy_bounded,
+        "probe_details": {
+            "policy_config_present": policy_present,
+            "docker_command_present": bool(docker_cmd),
+            "docker_bounded_runtime_verified": docker_runtime_verified,
+            "docker_bounded_probe_returncode": docker_probe.get("returncode"),
+            "open_interpreter_bounded_policy_proven": oi_policy_bounded,
+            "open_interpreter_status": oi_probe.get("status"),
+            "unrestricted_execution_default": False,
+            "reason": reason,
+        },
+        "current_status": "healthy" if docker_runtime_verified and oi_policy_bounded else "partial",
+    }
 def build_stack_contract_report() -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for comp in LOCKED_COMPONENTS:
@@ -431,21 +591,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
                 "current_status": "blocked",
             }
     try:
-        from services.formal.lean_runner import verify_statement
-        proof = verify_statement("runtime probe", str(Path(cfg.artifacts_dir) / "locked_stack" / "lean_probe"))
-        verified = bool(proof.get("verified"))
-        probes["Lean 4 formal verifier"] = {
-            "probe_executed": True,
-            "runtime_reachable": True,
-            "validation_pass": verified,
-            "probe_details": {
-                "verified": verified,
-                "verification_mode": proof.get("verification_mode", "unknown"),
-                "reason": proof.get("reason", "unknown"),
-                "proof_summary": proof.get("proof_summary", ""),
-            },
-            "current_status": "healthy" if verified else "partial",
-        }
+        probes["Lean 4 formal verifier"] = _probe_lean_runtime(cfg)
     except Exception as exc:
         probes["Lean 4 formal verifier"] = {
             "probe_executed": True,
@@ -491,35 +637,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "current_status": "blocked",
         }
     try:
-        model_contract_present = _path_exists("services/common/model.py")
-        ollama_cmd = shutil.which("ollama")
-        runtime_reason = "contract_only"
-        runtime_verified = False
-        if model_contract_present and ollama_cmd:
-            list_result = subprocess.run([ollama_cmd, "list"], capture_output=True, text=True, check=False, timeout=10)
-            output = (list_result.stdout + "\n" + list_result.stderr).lower()
-            if list_result.returncode == 0:
-                if "qwen3" in output and "8b" in output:
-                    runtime_reason = "local_runtime_model_detected"
-                    runtime_verified = True
-                else:
-                    runtime_reason = "model_not_installed"
-            else:
-                runtime_reason = "local_runtime_unavailable"
-        elif not ollama_cmd:
-            runtime_reason = "local_runtime_unavailable"
-        probes["Qwen3-8B baseline worker"] = {
-            "probe_executed": True,
-            "runtime_reachable": model_contract_present,
-            "validation_pass": runtime_verified,
-            "probe_details": {
-                "provider": "local_worker_contract",
-                "implementation_path": "services/common/model.py",
-                "runtime_reason": runtime_reason,
-                "local_runtime_command_present": bool(ollama_cmd),
-            },
-            "current_status": "healthy" if runtime_verified else "partial",
-        }
+        probes["Qwen3-8B baseline worker"] = _probe_qwen_runtime()
     except Exception as exc:
         probes["Qwen3-8B baseline worker"] = {
             "probe_executed": True,
@@ -547,25 +665,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "current_status": "blocked",
         }
     try:
-        from services.intake.mcp_server import mcp_capability_manifest, mcp_tool_health_report
-        manifest = mcp_capability_manifest()
-        health = mcp_tool_health_report()
-        probes["MCP tool interface layer"] = {
-            "probe_executed": True,
-            "runtime_reachable": True,
-            "validation_pass": bool(manifest.get("capabilities", {}).get("tools")),
-            "probe_details": {
-                "manifest_generation": True,
-                "capability_advertisement": bool(manifest.get("capabilities", {}).get("tools")),
-                "registered_tools_resources": len(manifest.get("capabilities", {}).get("tools", [])),
-                "stdio_path_valid": manifest.get("transport") == "stdio",
-                "runtime_readiness": health.get("runtime_readiness"),
-                "negotiation_status": health.get("negotiation", {}).get("initialize"),
-                "full_protocol_runtime_verified": health.get("negotiation", {}).get("full_mcp_runtime_verified", False),
-                "disabled_state_clarity": health.get("disabled_state_clarity", False),
-            },
-            "current_status": "partial",
-        }
+        probes["MCP tool interface layer"] = _probe_mcp_runtime()
     except Exception as exc:
         probes["MCP tool interface layer"] = {
             "probe_executed": True,
@@ -575,29 +675,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "current_status": "blocked",
         }
     try:
-        from services.exec.docker_runner import run_bounded
-        from services.exec.oi_bridge import run_open_interpreter_bounded
-        docker_cmd = shutil.which("docker")
-        docker_probe = run_bounded("docker --version") if docker_cmd else {"returncode": 1, "stdout": "", "stderr": "docker missing"}
-        oi_probe = run_open_interpreter_bounded("runtime probe")
-        docker_runtime_verified = bool(docker_cmd) and docker_probe.get("returncode") == 0
-        oi_policy_bounded = oi_probe.get("status") == "not_enabled"
-        probes["Docker/Open Interpreter bounded execution"] = {
-            "probe_executed": True,
-            "runtime_reachable": True,
-            "validation_pass": docker_runtime_verified and oi_policy_bounded,
-            "probe_details": {
-                "policy_config_present": _path_exists("services/exec/docker_runner.py") and _path_exists("services/exec/oi_bridge.py"),
-                "docker_command_present": bool(docker_cmd),
-                "docker_bounded_runtime_verified": docker_runtime_verified,
-                "docker_bounded_probe_returncode": docker_probe.get("returncode"),
-                "open_interpreter_bounded_policy_proven": oi_policy_bounded,
-                "open_interpreter_status": oi_probe.get("status"),
-                "unrestricted_execution_default": False,
-                "reason": "docker_runtime_verified" if docker_runtime_verified else "docker_binary_missing_or_unreachable",
-            },
-            "current_status": "healthy" if docker_runtime_verified and oi_policy_bounded else "partial",
-        }
+        probes["Docker/Open Interpreter bounded execution"] = _probe_bounded_execution()
     except Exception as exc:
         probes["Docker/Open Interpreter bounded execution"] = {
             "probe_executed": True,
