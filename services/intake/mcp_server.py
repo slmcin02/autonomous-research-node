@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shlex
 import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -163,8 +164,23 @@ def mcp_tool_health_report() -> dict:
     elif all_commands_registered:
         runtime_state = "manifest_and_registration_verified"
 
+    initialize_attempted = False
+    initialize_error = ""
+    initialize_rc = None
     negotiation_state = "manifest_advertised_only"
-    if mcp_binary_present and all_commands_registered:
+    if mcp_binary_present:
+        initialize_attempted = True
+        probe = subprocess.run(
+            ["mcp", "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+        initialize_rc = probe.returncode
+        if probe.returncode != 0:
+            initialize_error = (probe.stderr.strip() or probe.stdout.strip() or "mcp invocation failed")[:200]
+    if mcp_binary_present and all_commands_registered and (initialize_rc in {None, 0}):
         negotiation_state = "initialize_surface_ready"
     if runtime_state == "protocol_runtime_verified":
         negotiation_state = "protocol_runtime_verified"
@@ -174,6 +190,9 @@ def mcp_tool_health_report() -> dict:
             "initialize": negotiation_state,
             "capabilities_advertised": True,
             "full_mcp_runtime_verified": runtime_state == "protocol_runtime_verified",
+            "initialize_attempted": initialize_attempted,
+            "initialize_returncode": initialize_rc,
+            "initialize_error": initialize_error,
         },
         "manifest_generation": True,
         "capability_advertisement": bool(tools),

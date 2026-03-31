@@ -42,29 +42,38 @@ make dev
 # 1) Snapshot current operator state
 make start-here
 
-# 2) Preflight setup + remediation hints for partial lanes
-make setup-check
+# 2) Elite environment preflight + exact remediation commands
+make elite-check
 
-# 3) Verify free-mode runtime truth (artifacts + strict counts)
-make validate-free-mode-runtime
+# 3) Strongest honest local runtime verification for remaining partial lanes
+make validate-real-runtime
 
-# 4) Inspect release/readiness for this run
-RUN_ID=<run_id> make release-status
-
-# 5) Continue research with explicit confidence tiers
+# 4) Continue research with explicit confidence tiers
 RUN_ID=<run_id> make confidence-status
 
-# Optional: detailed lane breakdown and next actions
-make doctor
+# 5) Inspect release/readiness for this run
+RUN_ID=<run_id> make release-status
 ```
 
 Answering key operator questions quickly:
-- **Is the repo healthy?** `make start-here` (or `make doctor` for details)
+- **How do I start?** `make start-here`
+- **Is the repo healthy right now?** `make elite-check`
 - **Is free-first configured?** `make inspect-cost-governance`
-- **Is core free-mode runtime-proven?** `make validate-free-mode-runtime`
-- **What is still partial and what next?** `make setup-check` (reads `partial_lane_details`, with `next_action` + `remediation_command`)
+- **Is core free-mode runtime-proven?** `make validate-real-runtime` (or `make validate-free-mode-runtime`)
+- **What is still partial and what exact command fixes it?** `make elite-check` (reads `partial_lane_details` with `next_action` + `remediation_command`)
 - **What is proven vs strongly supported?** `RUN_ID=<run_id> make confidence-status`
 - **What should I run next?** Read each command's `next_action` field.
+
+### Partial lane remediation cheat sheet (free-first defaults)
+
+- Lean 4 formal verifier: `curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh`
+- Qwen3-8B baseline worker: `curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b`
+- MCP tool interface layer (local CLI surface): `python -m pip install mcp`
+- Docker/Open Interpreter bounded execution: `curl -fsSL https://get.docker.com | sh && docker info`
+
+Notes:
+- These are local/runtime checks only; no hidden cloud dependency is introduced.
+- Optional paid paths remain disabled by default: Leanstral, Qwen3.5-9B, managed Langfuse SaaS.
 
 ## Operational runbook (bootstrap wave)
 
