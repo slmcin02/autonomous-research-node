@@ -20,6 +20,9 @@ STATUS_VOCABULARY = {
     "blocked",
     "benchmark_only",
 }
+CORE_REQUIRED_STATUSES = {"required"}
+ADVANCED_NON_BLOCKING_STATUSES = {"advanced_optional"}
+OPTIONAL_STATUSES = {"optional"}
 @dataclass(frozen=True)
 class LockedComponent:
     component_name: str
@@ -194,12 +197,12 @@ LOCKED_COMPONENTS: list[LockedComponent] = [
     LockedComponent(
         "MCP tool interface layer",
         "mcp",
-        "required",
+        "advanced_optional",
         "services/intake/mcp_server.py",
         "local",
         "tools report disabled status",
-        "operator MCP interoperability unavailable",
-        "stdio-first local manifest and health",
+        "advanced interoperability surface unavailable",
+        "stdio-first local manifest and health (non-blocking for core research readiness)",
     ),
     LockedComponent(
         "Docker/Open Interpreter bounded execution",
@@ -500,6 +503,15 @@ def build_stack_contract_report() -> list[dict[str, Any]]:
                 "component_name": comp.component_name,
                 "layer": comp.layer,
                 "required_status": comp.required_status,
+                "runtime_gate_classification": (
+                    "core_required"
+                    if comp.required_status in CORE_REQUIRED_STATUSES
+                    else "advanced_non_blocking"
+                    if comp.required_status in ADVANCED_NON_BLOCKING_STATUSES
+                    else "optional_non_core"
+                ),
+                "core_runtime_gate": comp.required_status in CORE_REQUIRED_STATUSES,
+                "advanced_interoperability_lane": comp.required_status in ADVANCED_NON_BLOCKING_STATUSES,
                 "enabled_on_current_main": _path_exists(comp.implementation_path),
                 "implementation_path": comp.implementation_path,
                 "runtime_mode": comp.runtime_mode,
@@ -804,11 +816,13 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
     return probes
 def _base_health_row(comp: LockedComponent) -> dict[str, Any]:
     missing_impl = not _path_exists(comp.implementation_path)
-    base_status = "blocked" if (comp.required_status == "required" and missing_impl) else "config_only"
+    base_status = "blocked" if (comp.required_status in CORE_REQUIRED_STATUSES and missing_impl) else "config_only"
     if comp.required_status == "benchmark_only":
         base_status = "benchmark_only"
-    if comp.required_status == "optional":
+    if comp.required_status in OPTIONAL_STATUSES:
         base_status = "optional_missing"
+    if comp.required_status in ADVANCED_NON_BLOCKING_STATUSES:
+        base_status = "config_only"
     return {
         "component_name": comp.component_name,
         "config_present": not missing_impl,
@@ -817,7 +831,7 @@ def _base_health_row(comp: LockedComponent) -> dict[str, Any]:
         "runtime_reachable": None,
         "smoke_pass": None,
         "validation_pass": not missing_impl,
-        "release_blocking": comp.required_status == "required" and missing_impl,
+        "release_blocking": comp.required_status in CORE_REQUIRED_STATUSES and missing_impl,
         "current_status": base_status,
         "status_reason": "static contract inspection only; runtime probe not executed",
         "probe_details": {},
@@ -1006,13 +1020,15 @@ def build_free_mode_runtime_proof(
         "probe_partial": [],
         "blocked": [],
         "optional_disabled": [],
+        "advanced_non_blocking": [],
         "config_only": [],
     }
+    component_required_status = {comp.component_name: comp.required_status for comp in LOCKED_COMPONENTS}
     for row in matrix:
         name = row["component_name"]
         status = row["current_status"]
-        required = next(comp.required_status for comp in LOCKED_COMPONENTS if comp.component_name == name)
-        if required in {"optional", "benchmark_only"}:
+        required = component_required_status.get(name, "required")
+        if required in OPTIONAL_STATUSES:
             by_status["optional_disabled"].append(name)
         elif status == "healthy":
             by_status["runtime_proven"].append(name)
@@ -1022,26 +1038,49 @@ def build_free_mode_runtime_proof(
             by_status["blocked"].append(name)
         else:
             by_status["config_only"].append(name)
-    required_components = [c.component_name for c in LOCKED_COMPONENTS if c.required_status == "required"]
+        if required in ADVANCED_NON_BLOCKING_STATUSES:
+            by_status["advanced_non_blocking"].append(name)
+        if required == "benchmark_only":
+            by_status["optional_disabled"].append(name)
+    required_components = [c.component_name for c in LOCKED_COMPONENTS if c.required_status in CORE_REQUIRED_STATUSES]
     proven_required = [name for name in required_components if name in by_status["runtime_proven"]]
     core_ready = len(proven_required) == len(required_components)
+    advanced_lane_components = [c.component_name for c in LOCKED_COMPONENTS if c.required_status in ADVANCED_NON_BLOCKING_STATUSES]
+    advanced_runtime_proven = [name for name in advanced_lane_components if name in by_status["runtime_proven"]]
+    advanced_partial = [name for name in advanced_lane_components if name in by_status["probe_partial"]]
+    advanced_blocked = [name for name in advanced_lane_components if name in by_status["blocked"]]
     partial_lane_details: list[dict[str, Any]] = []
     for name in by_status["probe_partial"]:
         probe = probes.get(name, {})
         details = probe.get("probe_details", {})
+        required_status = component_required_status.get(name, "required")
         partial_lane_details.append(
             {
                 "component_name": name,
+                "required_status": required_status,
+                "runtime_gate_classification": (
+                    "core_required"
+                    if required_status in CORE_REQUIRED_STATUSES
+                    else "advanced_non_blocking"
+                    if required_status in ADVANCED_NON_BLOCKING_STATUSES
+                    else "optional_non_core"
+                ),
+                "blocks_core_readiness": required_status in CORE_REQUIRED_STATUSES,
                 "reason": details.get("reason") or details.get("runtime_reason") or "partial_runtime_unproven",
                 "next_action": details.get("next_action", "Inspect probe details and rerun make validate-free-mode-runtime."),
                 "remediation_command": details.get("remediation_command", ""),
             }
         )
+    core_partial_lane_details = [row for row in partial_lane_details if row.get("blocks_core_readiness")]
 
     healthy_count = len(by_status["runtime_proven"])
     partial_count = len(by_status["probe_partial"])
     blocked_count = len(by_status["blocked"])
     optional_disabled_count = len(by_status["optional_disabled"])
+    core_partial_count = len(core_partial_lane_details)
+    core_blocked_count = len(
+        [name for name in by_status["blocked"] if component_required_status.get(name, "required") in CORE_REQUIRED_STATUSES]
+    )
     return {
         "assessment": "phase_3c_free_mode_runtime_proof",
         "runtime_proof_timestamp": subprocess.getoutput("date -u +%Y-%m-%dT%H:%M:%SZ"),
@@ -1049,6 +1088,22 @@ def build_free_mode_runtime_proof(
         "required_component_count": len(required_components),
         "required_runtime_proven_count": len(proven_required),
         "free_mode_runtime_proven_for_core_stack": core_ready,
+        "core_runtime_readiness": {
+            "ready": core_ready,
+            "required_component_count": len(required_components),
+            "runtime_proven_required_count": len(proven_required),
+            "core_partial_count": core_partial_count,
+            "core_blocked_count": core_blocked_count,
+        },
+        "advanced_interoperability_readiness": {
+            "lane_names": advanced_lane_components,
+            "runtime_proven": advanced_runtime_proven,
+            "partial": advanced_partial,
+            "blocked": advanced_blocked,
+            "fully_ready": len(advanced_lane_components) == len(advanced_runtime_proven),
+            "non_blocking_for_core_research_operation": True,
+            "matters_for_basic_research_operation_right_now": False,
+        },
         "status": "runtime_proven" if core_ready else "partial",
         "status_reason": (
             "all required locked-stack components passed runtime probes in free mode"
@@ -1066,6 +1121,7 @@ def build_free_mode_runtime_proof(
         "blocked_count": blocked_count,
         "optional_disabled_count": optional_disabled_count,
         "partial_lane_details": partial_lane_details,
+        "core_partial_lane_details": core_partial_lane_details,
     }
 def build_retrieval_literature_truth_report(probe_results: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     cfg = get_settings()

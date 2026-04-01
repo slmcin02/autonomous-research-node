@@ -125,6 +125,8 @@ def test_doctor_and_quickstart_check_commands(tmp_path: Path) -> None:
         payload = json.loads(completed.stdout)
         assert payload["command"] == cmd_name
         assert "counts" in payload
+        if cmd_name in {"doctor", "quickstart-check", "start-here"}:
+            assert "advanced_interoperability_readiness" in payload
 
 
 def test_elite_and_real_runtime_commands(tmp_path: Path) -> None:
@@ -144,6 +146,9 @@ def test_elite_and_real_runtime_commands(tmp_path: Path) -> None:
     )
     assert "preflight" in elite_payload
     assert "lean4" in elite_payload["preflight"]
+    assert "core_runtime_readiness" in elite_payload
+    assert "advanced_interoperability_readiness" in elite_payload
+    assert "mcp_role" in elite_payload
     real_payload = json.loads(
         subprocess.run(
             [sys.executable, "scripts/locked_stack.py", "validate-real-runtime", "--output-dir", str(tmp_path)],
@@ -154,3 +159,5 @@ def test_elite_and_real_runtime_commands(tmp_path: Path) -> None:
     )
     assert "operator_summary" in real_payload
     assert "partial_lane_details" in real_payload["operator_summary"]
+    assert "core_partial_lane_details" in real_payload["operator_summary"]
+    assert "advanced_interoperability_readiness" in real_payload["operator_summary"]

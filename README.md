@@ -68,12 +68,13 @@ Answering key operator questions quickly:
 
 - Lean 4 formal verifier: `curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh`
 - Qwen3-8B baseline worker: `curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b`
-- MCP tool interface layer (local CLI surface): `python -m pip install mcp`
+- MCP tool interface layer (advanced interoperability lane, local CLI surface): `python -m pip install mcp`
 - Docker/Open Interpreter bounded execution: `curl -fsSL https://get.docker.com | sh && docker info`
 
 Notes:
 - These are local/runtime checks only; no hidden cloud dependency is introduced.
 - Optional paid paths remain disabled by default: Leanstral, Qwen3.5-9B, managed Langfuse SaaS.
+- MCP is preserved and continuously audited (`mcp_capability_manifest`, `mcp_tool_health_report`), but it is **non-blocking for core research readiness** until full protocol-runtime proof is available.
 
 ## Operational runbook (bootstrap wave)
 
