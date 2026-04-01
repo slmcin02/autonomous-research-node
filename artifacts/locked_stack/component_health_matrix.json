@@ -165,12 +165,15 @@
     "status_reason": "runtime probe executed",
     "probe_details": {
       "verified": false,
+      "binary_present": false,
+      "verification_attempted": false,
       "verification_mode": "scaffold_generated_only",
       "lane_state": "scaffold_generated_only",
       "reason": "lean_binary_missing",
       "proof_summary": "scaffold generated; verifier runtime unavailable",
       "lean_file_path": "artifacts/locked_stack/lean_probe/proof.lean",
-      "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime."
+      "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
     }
   },
   {
@@ -233,10 +236,19 @@
       "provider": "local_worker_contract",
       "implementation_path": "services/common/model.py",
       "runtime_reason": "runtime_binary_missing",
+      "runtime_binary_present": false,
       "local_runtime_command_present": false,
+      "model_presence": {
+        "contract_present": true,
+        "selected_model_present": false,
+        "selected_model": ""
+      },
       "selected_model": "",
+      "inference_attempted": false,
+      "inference_verified": false,
       "inference_excerpt": "",
-      "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime."
+      "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl -fsSL https://ollama.com/install.sh | sh"
     }
   },
   {
@@ -287,6 +299,10 @@
       "stdio_path_valid": true,
       "runtime_readiness": "manifest_and_registration_verified",
       "negotiation_status": "manifest_advertised_only",
+      "local_runtime_surface_present": true,
+      "initialize_attempted": false,
+      "negotiation_verified": false,
+      "protocol_runtime_verified": false,
       "full_protocol_runtime_verified": false,
       "disabled_state_clarity": true,
       "local_stdio_runtime_surface": {
@@ -294,8 +310,9 @@
         "all_commands_registered": true,
         "registered_command_count": 10
       },
-      "reason": "registration_verified_protocol_unproven",
-      "next_action": "Run an end-to-end MCP initialize/negotiation session to promote to protocol runtime proof."
+      "reason": "manifest_and_registration_verified",
+      "next_action": "Run an end-to-end MCP initialize/negotiation session to promote to protocol runtime proof.",
+      "remediation_command": "python scripts/locked_stack.py inspect-mcp-health"
     }
   },
   {
@@ -311,14 +328,20 @@
     "status_reason": "runtime probe executed",
     "probe_details": {
       "policy_config_present": true,
+      "docker_binary_present": false,
+      "docker_reachable": false,
+      "bounded_runtime_attempted": false,
+      "bounded_runtime_verified": false,
       "docker_command_present": false,
       "docker_bounded_runtime_verified": false,
       "docker_bounded_probe_returncode": 1,
+      "open_interpreter_policy_verified": true,
       "open_interpreter_bounded_policy_proven": true,
       "open_interpreter_status": "not_enabled",
       "unrestricted_execution_default": false,
       "reason": "docker_binary_missing",
-      "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime."
+      "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl -fsSL https://get.docker.com | sh"
     }
   }
 ]
