@@ -23,6 +23,8 @@ STATUS_VOCABULARY = {
 CORE_REQUIRED_STATUSES = {"required"}
 ADVANCED_NON_BLOCKING_STATUSES = {"advanced_optional"}
 OPTIONAL_STATUSES = {"optional"}
+
+
 @dataclass(frozen=True)
 class LockedComponent:
     component_name: str
@@ -33,6 +35,8 @@ class LockedComponent:
     fallback_behavior: str
     blocker_if_disabled: str
     notes: str
+
+
 LOCKED_COMPONENTS: list[LockedComponent] = [
     LockedComponent(
         "LangGraph orchestrator",
@@ -215,8 +219,12 @@ LOCKED_COMPONENTS: list[LockedComponent] = [
         "Docker bounded default + OI bounded optional",
     ),
 ]
+
+
 def _importable(module: str) -> bool:
     return importlib.util.find_spec(module) is not None
+
+
 def _path_exists(path: str) -> bool:
     return Path(path).exists()
 
@@ -336,7 +344,7 @@ def _probe_qwen_runtime() -> dict[str, Any]:
         "local_runtime_unavailable": "ollama serve",
         "model_not_installed": "ollama pull qwen3:8b",
         "contract_only": "curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b",
-        "inference_failed": f"ollama run {selected_model or 'qwen3:8b'} \"Respond with exactly: runtime_ok\"",
+        "inference_failed": f'ollama run {selected_model or "qwen3:8b"} "Respond with exactly: runtime_ok"',
     }.get(runtime_reason, "make validate-free-mode-runtime")
     inference_attempted = runtime_reason in {"local_inference_verified", "inference_failed", "local_runtime_unavailable"} and bool(
         selected_model
@@ -469,7 +477,7 @@ def _probe_bounded_execution() -> dict[str, Any]:
         reason = "bounded_policy_only"
         next_action = "Keep Open Interpreter bounded-only policy enabled and verify bounded status."
         remediation_command = (
-            "python -c \"from services.exec.oi_bridge import run_open_interpreter_bounded; "
+            'python -c "from services.exec.oi_bridge import run_open_interpreter_bounded; '
             "print(run_open_interpreter_bounded('runtime probe'))\""
         )
     return {
@@ -495,6 +503,8 @@ def _probe_bounded_execution() -> dict[str, Any]:
         },
         "current_status": "healthy" if docker_runtime_verified and oi_policy_bounded else "partial",
     }
+
+
 def build_stack_contract_report() -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for comp in LOCKED_COMPONENTS:
@@ -526,6 +536,8 @@ def build_stack_contract_report() -> list[dict[str, Any]]:
             }
         )
     return rows
+
+
 def run_component_probes() -> dict[str, dict[str, Any]]:
     """Explicit runtime-sensitive probes. Never called implicitly by static builders."""
     cfg = get_settings()
@@ -538,6 +550,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         from services.storage.graphiti_client import GraphitiClient
         from services.storage.lancedb_store import LanceDBStore
         from services.storage.mem0_client import Mem0Client
+
         graph = OrchestratorGraph(
             retrieval_store=LanceDBStore(cfg.lance_path),
             duck_client=DuckDBClient(cfg.duckdb_path),
@@ -563,6 +576,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
     # Retrieval / rerank
     try:
         from services.storage.lancedb_store import LanceDBStore
+
         retrieval = LanceDBStore(cfg.lance_path)
         probe_doc_id = f"probe-{uuid.uuid4().hex[:8]}"
         retrieval.ingest_chunks(
@@ -595,6 +609,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         }
     try:
         from services.intake.semanticscholar import search_semantic_scholar
+
         results = search_semantic_scholar("runtime proof")
         probes["Semantic Scholar intake"] = {
             "probe_executed": True,
@@ -613,6 +628,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         }
     try:
         from services.intake.openalex import search_openalex
+
         results = search_openalex("runtime proof")
         probes["OpenAlex intake"] = {
             "probe_executed": True,
@@ -631,6 +647,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         }
     try:
         from services.storage.duck import DuckDBClient
+
         duck = DuckDBClient(cfg.duckdb_path)
         run_id = f"probe_{uuid.uuid4().hex[:8]}"
         duck.write_metric(run_id, "runtime_probe", 1.0)
@@ -653,6 +670,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
     # Graph/memory/observability/causal are runtime probes but conservative.
     try:
         from services.storage.graphiti_client import GraphitiClient
+
         graph = GraphitiClient(cfg.graph_path)
         graph.add_edge("probe:a", "relates_to", "probe:b", "runtime_probe")
         related = graph.search_related("probe:a")
@@ -673,6 +691,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         }
     try:
         from services.storage.mem0_client import Mem0Client
+
         mem0 = Mem0Client(cfg.mem0_path)
         scope = "runtime_probe_scope"
         mem0.remember(scope, "runtime probe note")
@@ -694,6 +713,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         }
     try:
         from services.causal import dowhy_runner, econml_runner
+
         ate = dowhy_runner.estimate_effect("treatment", "outcome")
         hte = econml_runner.estimate_heterogeneous_effect()
         probes["DoWhy"] = {
@@ -731,6 +751,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         }
     try:
         from services.evolve.openevolve_runner import run_openevolve
+
         result = run_openevolve()
         probes["OpenEvolve"] = {
             "probe_executed": True,
@@ -749,6 +770,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         }
     try:
         from services.evolve.shinkaevolve_runner import run_shinkaevolve
+
         result = run_shinkaevolve()
         probes["ShinkaEvolve"] = {
             "probe_executed": True,
@@ -777,6 +799,7 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
         }
     try:
         from services.observability.langfuse_client import LangfuseClient
+
         tracer = LangfuseClient()
         probes["Langfuse observability"] = {
             "probe_executed": True,
@@ -814,6 +837,8 @@ def run_component_probes() -> dict[str, dict[str, Any]]:
             "current_status": "blocked",
         }
     return probes
+
+
 def _base_health_row(comp: LockedComponent) -> dict[str, Any]:
     missing_impl = not _path_exists(comp.implementation_path)
     base_status = "blocked" if (comp.required_status in CORE_REQUIRED_STATUSES and missing_impl) else "config_only"
@@ -836,6 +861,8 @@ def _base_health_row(comp: LockedComponent) -> dict[str, Any]:
         "status_reason": "static contract inspection only; runtime probe not executed",
         "probe_details": {},
     }
+
+
 def build_component_health_matrix(probe_results: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for comp in LOCKED_COMPONENTS:
@@ -850,6 +877,8 @@ def build_component_health_matrix(probe_results: dict[str, dict[str, Any]] | Non
             row["current_status"] = "unproven"
         rows.append(row)
     return rows
+
+
 def build_cost_governance_report() -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     paid_optional_reason = {
@@ -898,6 +927,8 @@ def build_cost_governance_report() -> list[dict[str, Any]]:
             }
         )
     return rows
+
+
 def build_cost_governance_runtime_truth_report(probe_results: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
     probe_results = probe_results or {}
     rows = build_cost_governance_report()
@@ -918,6 +949,8 @@ def build_cost_governance_runtime_truth_report(probe_results: dict[str, dict[str
                 "runtime probe missing or not validated in free mode",
             )
     return rows
+
+
 def build_bounded_execution_contract() -> dict[str, Any]:
     docker_present = _path_exists("services/exec/docker_runner.py")
     oi_present = _path_exists("services/exec/oi_bridge.py")
@@ -960,9 +993,7 @@ def build_runtime_preflight_report() -> dict[str, Any]:
                 else "Install Lean 4 via elan, then rerun make elite-check."
             ),
             "remediation_command": (
-                "None"
-                if lean_binary
-                else "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
+                "None" if lean_binary else "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
             ),
         },
         "qwen3_8b": {
@@ -973,11 +1004,7 @@ def build_runtime_preflight_report() -> dict[str, Any]:
                 if ollama_binary
                 else "Install Ollama and pull qwen3:8b."
             ),
-            "remediation_command": (
-                "None"
-                if ollama_binary
-                else "curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b"
-            ),
+            "remediation_command": ("None" if ollama_binary else "curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b"),
         },
         "mcp": {
             "local_runtime_surface_present": bool(mcp_binary),
@@ -1000,15 +1027,15 @@ def build_runtime_preflight_report() -> dict[str, Any]:
                 else "Install Docker and ensure daemon is reachable."
             ),
             "remediation_command": (
-                "None"
-                if docker_binary and docker_reachable
-                else "curl -fsSL https://get.docker.com | sh && docker info"
+                "None" if docker_binary and docker_reachable else "curl -fsSL https://get.docker.com | sh && docker info"
             ),
             "diagnostic_error": docker_error,
         },
         "no_hidden_cloud_dependency": True,
         "paid_default_paths_disabled": True,
     }
+
+
 def build_free_mode_runtime_proof(
     probe_results: dict[str, dict[str, Any]] | None = None,
     component_health: list[dict[str, Any]] | None = None,
@@ -1082,7 +1109,7 @@ def build_free_mode_runtime_proof(
         [name for name in by_status["blocked"] if component_required_status.get(name, "required") in CORE_REQUIRED_STATUSES]
     )
     return {
-        "assessment": "phase_3c_free_mode_runtime_proof",
+        "assessment": "phase_3h_free_mode_runtime_proof",
         "runtime_proof_timestamp": subprocess.getoutput("date -u +%Y-%m-%dT%H:%M:%SZ"),
         "summary": by_status,
         "required_component_count": len(required_components),
@@ -1123,6 +1150,8 @@ def build_free_mode_runtime_proof(
         "partial_lane_details": partial_lane_details,
         "core_partial_lane_details": core_partial_lane_details,
     }
+
+
 def build_retrieval_literature_truth_report(probe_results: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     cfg = get_settings()
     retrieval_probe = (probe_results or {}).get("LanceDB hybrid retrieval", {})
@@ -1162,6 +1191,8 @@ def build_retrieval_literature_truth_report(probe_results: dict[str, dict[str, A
         "cache_backoff_verified": bool(semantic_probe.get("probe_details", {}).get("cache_safe_mode"))
         and bool(openalex_probe.get("probe_details", {}).get("cache_safe_mode")),
     }
+
+
 def build_probe_health_aggregation(probe_results: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     probes = probe_results or {}
     executed = [name for name, row in probes.items() if row.get("probe_executed")]
