@@ -1,0 +1,43 @@
+{
+  "lean4": {
+    "binary_present": false,
+    "toolchain_present": false,
+    "verification_mode": "binary_missing",
+    "verification_attempted": false,
+    "verification_exit_code": null,
+    "next_action": "Install Lean 4 via elan, then rerun make elite-check.",
+    "remediation_command": "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
+  },
+  "qwen3_8b": {
+    "runtime_binary_present": false,
+    "runtime_service_reachable": false,
+    "selected_model_present": false,
+    "selected_model_name": "",
+    "inference_attempted": false,
+    "inference_verified": false,
+    "inference_exit_code": null,
+    "next_action": "Install Ollama and pull qwen3:8b.",
+    "remediation_command": "curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b"
+  },
+  "mcp": {
+    "local_runtime_surface_present": false,
+    "initialize_attempted": false,
+    "negotiation_verified": false,
+    "next_action": "Install local MCP CLI runtime or keep this lane partial.",
+    "remediation_command": "python -m pip install mcp"
+  },
+  "docker_open_interpreter": {
+    "docker_binary_present": false,
+    "docker_reachable": false,
+    "docker_daemon_reachable": false,
+    "bounded_runtime_attempted": false,
+    "bounded_runtime_verified": false,
+    "bounded_runtime_exit_code": null,
+    "open_interpreter_policy_verified": true,
+    "next_action": "Install Docker and ensure daemon is reachable.",
+    "remediation_command": "curl -fsSL https://get.docker.com | sh && docker info",
+    "diagnostic_error": ""
+  },
+  "no_hidden_cloud_dependency": true,
+  "paid_default_paths_disabled": true
+}
