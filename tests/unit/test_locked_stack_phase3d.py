@@ -19,13 +19,23 @@ class _Completed:
 def test_lean_probe_reason_transitions(monkeypatch) -> None:
     monkeypatch.setattr(
         "services.formal.lean_runner.verify_statement",
-        lambda statement, out_dir: {"verified": False, "verification_mode": "scaffold_generated_only", "reason": "lean_binary_missing"},
+        lambda statement, out_dir: {
+            "verified": False,
+            "binary_present": False,
+            "toolchain_present": False,
+            "verification_attempted": False,
+            "verification_mode": "scaffold_generated_only",
+            "verification_exit_code": None,
+            "reason": "lean_binary_missing",
+        },
     )
     payload = stack_contract._probe_lean_runtime(SimpleNamespace(artifacts_dir="artifacts"))
     assert payload["probe_details"]["reason"] == "lean_binary_missing"
     assert payload["probe_details"]["lane_state"] == "scaffold_generated_only"
     assert payload["probe_details"]["binary_present"] is False
+    assert payload["probe_details"]["toolchain_present"] is False
     assert payload["probe_details"]["verification_attempted"] is False
+    assert payload["probe_details"]["verification_exit_code"] is None
     assert "verification_mode" in payload["probe_details"]
     assert "Install Lean 4" in payload["probe_details"]["next_action"]
     assert payload["probe_details"]["remediation_command"]
@@ -33,13 +43,23 @@ def test_lean_probe_reason_transitions(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "services.formal.lean_runner.verify_statement",
-        lambda statement, out_dir: {"verified": True, "verification_mode": "lean_runtime_verified", "reason": "verified"},
+        lambda statement, out_dir: {
+            "verified": True,
+            "binary_present": True,
+            "toolchain_present": True,
+            "verification_attempted": True,
+            "verification_mode": "lean_runtime_verified",
+            "verification_exit_code": 0,
+            "reason": "verified",
+        },
     )
     payload = stack_contract._probe_lean_runtime(SimpleNamespace(artifacts_dir="artifacts"))
     assert payload["probe_details"]["verification_mode"] == "lean_runtime_verified"
     assert payload["probe_details"]["lane_state"] == "lean_runtime_verified"
     assert payload["probe_details"]["binary_present"] is True
+    assert payload["probe_details"]["toolchain_present"] is True
     assert payload["probe_details"]["verification_attempted"] is True
+    assert payload["probe_details"]["verification_exit_code"] == 0
     assert payload["current_status"] == "healthy"
 
 
@@ -49,7 +69,11 @@ def test_qwen_contract_only_vs_runtime_verified(monkeypatch) -> None:
     payload = stack_contract._probe_qwen_runtime()
     assert payload["probe_details"]["runtime_reason"] == "runtime_binary_missing"
     assert payload["probe_details"]["runtime_binary_present"] is False
+    assert payload["probe_details"]["runtime_service_reachable"] is False
+    assert payload["probe_details"]["selected_model_present"] is False
+    assert payload["probe_details"]["selected_model_name"] == ""
     assert payload["probe_details"]["inference_verified"] is False
+    assert payload["probe_details"]["inference_exit_code"] is None
     assert "Install Ollama" in payload["probe_details"]["next_action"]
     assert payload["probe_details"]["remediation_command"]
     assert payload["current_status"] == "partial"
@@ -70,6 +94,10 @@ def test_qwen_contract_only_vs_runtime_verified(monkeypatch) -> None:
     assert payload["probe_details"]["runtime_binary_present"] is True
     assert payload["probe_details"]["inference_attempted"] is True
     assert payload["probe_details"]["inference_verified"] is True
+    assert payload["probe_details"]["runtime_service_reachable"] is True
+    assert payload["probe_details"]["selected_model_present"] is True
+    assert payload["probe_details"]["selected_model_name"] == "qwen3:8b"
+    assert payload["probe_details"]["inference_exit_code"] == 0
     assert "verified" in payload["probe_details"]["next_action"].lower()
     assert payload["probe_details"]["remediation_command"] == "None"
     assert payload["current_status"] == "healthy"
@@ -111,6 +139,9 @@ def test_mcp_and_bounded_execution_honesty(monkeypatch) -> None:
     assert bounded_payload["probe_details"]["reason"] == "docker_binary_missing"
     assert bounded_payload["probe_details"]["docker_binary_present"] is False
     assert bounded_payload["probe_details"]["docker_reachable"] is False
+    assert bounded_payload["probe_details"]["docker_daemon_reachable"] is False
+    assert bounded_payload["probe_details"]["bounded_runtime_attempted"] is False
+    assert bounded_payload["probe_details"]["bounded_runtime_exit_code"] is None
     assert bounded_payload["probe_details"]["open_interpreter_policy_verified"] is True
     assert "Install Docker" in bounded_payload["probe_details"]["next_action"]
     assert bounded_payload["probe_details"]["remediation_command"]
@@ -161,3 +192,37 @@ def test_elite_and_real_runtime_commands(tmp_path: Path) -> None:
     assert "partial_lane_details" in real_payload["operator_summary"]
     assert "core_partial_lane_details" in real_payload["operator_summary"]
     assert "advanced_interoperability_readiness" in real_payload["operator_summary"]
+
+
+def test_runtime_preflight_includes_phase3j_core_fields() -> None:
+    report = stack_contract.build_runtime_preflight_report()
+    lean = report["lean4"]
+    assert "binary_present" in lean
+    assert "toolchain_present" in lean
+    assert "verification_attempted" in lean
+    assert "verification_mode" in lean
+    assert "verification_exit_code" in lean
+    qwen = report["qwen3_8b"]
+    assert "runtime_binary_present" in qwen
+    assert "runtime_service_reachable" in qwen
+    assert "selected_model_present" in qwen
+    assert "selected_model_name" in qwen
+    assert "inference_attempted" in qwen
+    assert "inference_verified" in qwen
+    assert "inference_exit_code" in qwen
+    bounded = report["docker_open_interpreter"]
+    assert "docker_binary_present" in bounded
+    assert "docker_reachable" in bounded
+    assert "docker_daemon_reachable" in bounded
+    assert "bounded_runtime_attempted" in bounded
+    assert "bounded_runtime_verified" in bounded
+    assert "bounded_runtime_exit_code" in bounded
+
+
+def test_mcp_lane_remains_advanced_non_blocking() -> None:
+    report = stack_contract.build_stack_contract_report()
+    mcp_row = next(row for row in report if row["component_name"] == "MCP tool interface layer")
+    assert mcp_row["required_status"] == "advanced_optional"
+    assert mcp_row["runtime_gate_classification"] == "advanced_non_blocking"
+    assert mcp_row["core_runtime_gate"] is False
+    assert mcp_row["advanced_interoperability_lane"] is True

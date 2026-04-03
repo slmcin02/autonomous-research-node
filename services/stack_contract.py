@@ -237,8 +237,10 @@ def _probe_lean_runtime(cfg: Any) -> dict[str, Any]:
     binary_present = proof.get("binary_present")
     if binary_present is None:
         binary_present = proof.get("verification_mode") != "scaffold_generated_only"
+    toolchain_present = bool(proof.get("toolchain_present", False))
     verification_mode = proof.get("verification_mode", "unknown")
     reason = proof.get("reason", "unknown")
+    verification_exit_code = proof.get("verification_exit_code")
     remediation_command = ""
     if verified:
         lane_state = "lean_runtime_verified"
@@ -266,8 +268,10 @@ def _probe_lean_runtime(cfg: Any) -> dict[str, Any]:
         "probe_details": {
             "verified": verified,
             "binary_present": bool(binary_present),
+            "toolchain_present": toolchain_present,
             "verification_attempted": verification_attempted,
             "verification_mode": verification_mode,
+            "verification_exit_code": verification_exit_code,
             "lane_state": lane_state,
             "reason": reason,
             "proof_summary": proof.get("proof_summary", ""),
@@ -284,7 +288,9 @@ def _probe_qwen_runtime() -> dict[str, Any]:
     ollama_cmd = shutil.which("ollama")
     runtime_reason = "contract_only" if model_contract_present else "contract_missing"
     runtime_verified = False
+    runtime_service_reachable = False
     selected_model = ""
+    inference_exit_code: int | None = None
     inference_excerpt = ""
     if not model_contract_present:
         return {
@@ -297,9 +303,13 @@ def _probe_qwen_runtime() -> dict[str, Any]:
                 "runtime_reason": runtime_reason,
                 "runtime_binary_present": bool(ollama_cmd),
                 "local_runtime_command_present": bool(ollama_cmd),
+                "runtime_service_reachable": False,
                 "model_presence": {"contract_present": False, "selected_model_present": False, "selected_model": ""},
+                "selected_model_present": False,
+                "selected_model_name": "",
                 "inference_attempted": False,
                 "inference_verified": False,
+                "inference_exit_code": None,
                 "next_action": "Restore baseline local worker contract and rerun make validate-real-runtime.",
                 "remediation_command": "git checkout -- services/common/model.py",
             },
@@ -312,6 +322,7 @@ def _probe_qwen_runtime() -> dict[str, Any]:
         if list_result.returncode != 0:
             runtime_reason = "local_runtime_unavailable"
         else:
+            runtime_service_reachable = True
             lines = [line.strip() for line in list_result.stdout.splitlines() if line.strip()]
             for line in lines[1:]:
                 model_name = line.split()[0]
@@ -329,6 +340,7 @@ def _probe_qwen_runtime() -> dict[str, Any]:
                     check=False,
                     timeout=45,
                 )
+                inference_exit_code = run_result.returncode
                 output = (run_result.stdout + "\n" + run_result.stderr).strip()
                 inference_excerpt = re.sub(r"\s+", " ", output)[:200]
                 if run_result.returncode == 0 and "runtime_ok" in output.lower():
@@ -346,9 +358,7 @@ def _probe_qwen_runtime() -> dict[str, Any]:
         "contract_only": "curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b",
         "inference_failed": f'ollama run {selected_model or "qwen3:8b"} "Respond with exactly: runtime_ok"',
     }.get(runtime_reason, "make validate-free-mode-runtime")
-    inference_attempted = runtime_reason in {"local_inference_verified", "inference_failed", "local_runtime_unavailable"} and bool(
-        selected_model
-    )
+    inference_attempted = inference_exit_code is not None
     return {
         "probe_executed": True,
         "runtime_reachable": model_contract_present,
@@ -359,14 +369,18 @@ def _probe_qwen_runtime() -> dict[str, Any]:
             "runtime_reason": runtime_reason,
             "runtime_binary_present": bool(ollama_cmd),
             "local_runtime_command_present": bool(ollama_cmd),
+            "runtime_service_reachable": runtime_service_reachable,
             "model_presence": {
                 "contract_present": model_contract_present,
                 "selected_model_present": bool(selected_model),
                 "selected_model": selected_model,
             },
+            "selected_model_present": bool(selected_model),
+            "selected_model_name": selected_model,
             "selected_model": selected_model,
             "inference_attempted": inference_attempted,
             "inference_verified": runtime_verified,
+            "inference_exit_code": inference_exit_code,
             "inference_excerpt": inference_excerpt,
             "next_action": {
                 "local_inference_verified": "Local inference verified for Qwen3-8B baseline worker.",
@@ -452,10 +466,21 @@ def _probe_bounded_execution() -> dict[str, Any]:
 
     policy_present = _path_exists("services/exec/docker_runner.py") and _path_exists("services/exec/oi_bridge.py")
     docker_cmd = shutil.which("docker")
-    docker_probe = run_bounded("docker run --rm hello-world") if docker_cmd else {"returncode": 1, "stdout": "", "stderr": "docker missing"}
+    docker_daemon_reachable = False
+    docker_info_returncode = None
+    if docker_cmd:
+        docker_info = subprocess.run([docker_cmd, "info"], capture_output=True, text=True, check=False, timeout=15)
+        docker_info_returncode = docker_info.returncode
+        docker_daemon_reachable = docker_info.returncode == 0
+    docker_probe = (
+        run_bounded('docker run --rm --network none alpine:3.20 sh -c "echo bounded_runtime_ok"')
+        if docker_cmd and docker_daemon_reachable
+        else {"returncode": None, "stdout": "", "stderr": "docker unavailable"}
+    )
     oi_probe = run_open_interpreter_bounded("runtime probe")
-    docker_runtime_verified = bool(docker_cmd) and docker_probe.get("returncode") == 0
-    docker_reachable = bool(docker_cmd) and docker_probe.get("returncode") == 0
+    docker_runtime_verified = bool(docker_cmd) and docker_daemon_reachable and docker_probe.get("returncode") == 0
+    docker_reachable = bool(docker_cmd) and docker_daemon_reachable
+    bounded_runtime_attempted = bool(docker_cmd) and docker_daemon_reachable
     oi_policy_bounded = oi_probe.get("status") in {"not_enabled", "bounded_execution_only"}
     if docker_runtime_verified and oi_policy_bounded:
         reason = "bounded_runtime_verified"
@@ -469,10 +494,14 @@ def _probe_bounded_execution() -> dict[str, Any]:
         reason = "docker_binary_missing"
         next_action = "Install Docker CLI/Engine and rerun make validate-free-mode-runtime."
         remediation_command = "curl -fsSL https://get.docker.com | sh"
-    elif docker_probe.get("returncode") != 0:
-        reason = "docker_unreachable"
+    elif not docker_daemon_reachable:
+        reason = "docker_daemon_unreachable"
         next_action = "Start/reach Docker daemon and rerun make validate-free-mode-runtime."
         remediation_command = "docker info"
+    elif docker_probe.get("returncode") != 0:
+        reason = "docker_unreachable"
+        next_action = "Docker daemon is reachable but bounded container proof failed; rerun docker probe directly."
+        remediation_command = 'docker run --rm --network none alpine:3.20 sh -c "echo bounded_runtime_ok"'
     else:
         reason = "bounded_policy_only"
         next_action = "Keep Open Interpreter bounded-only policy enabled and verify bounded status."
@@ -488,11 +517,14 @@ def _probe_bounded_execution() -> dict[str, Any]:
             "policy_config_present": policy_present,
             "docker_binary_present": bool(docker_cmd),
             "docker_reachable": docker_reachable,
-            "bounded_runtime_attempted": bool(docker_cmd),
+            "docker_daemon_reachable": docker_daemon_reachable,
+            "bounded_runtime_attempted": bounded_runtime_attempted,
             "bounded_runtime_verified": docker_runtime_verified,
+            "bounded_runtime_exit_code": docker_probe.get("returncode"),
             "docker_command_present": bool(docker_cmd),
             "docker_bounded_runtime_verified": docker_runtime_verified,
             "docker_bounded_probe_returncode": docker_probe.get("returncode"),
+            "docker_info_exit_code": docker_info_returncode,
             "open_interpreter_policy_verified": oi_policy_bounded,
             "open_interpreter_bounded_policy_proven": oi_policy_bounded,
             "open_interpreter_status": oi_probe.get("status"),
@@ -966,6 +998,8 @@ def build_bounded_execution_contract() -> dict[str, Any]:
 
 def build_runtime_preflight_report() -> dict[str, Any]:
     lean_binary = shutil.which("lean")
+    elan_binary = shutil.which("elan")
+    lake_binary = shutil.which("lake")
     ollama_binary = shutil.which("ollama")
     mcp_binary = shutil.which("mcp")
     docker_binary = shutil.which("docker")
@@ -986,7 +1020,10 @@ def build_runtime_preflight_report() -> dict[str, Any]:
     return {
         "lean4": {
             "binary_present": bool(lean_binary),
+            "toolchain_present": bool(elan_binary or lake_binary),
             "verification_mode": "local_runtime" if lean_binary else "binary_missing",
+            "verification_attempted": False,
+            "verification_exit_code": None,
             "next_action": (
                 "Run make validate-real-runtime to verify a local theorem."
                 if lean_binary
@@ -998,7 +1035,12 @@ def build_runtime_preflight_report() -> dict[str, Any]:
         },
         "qwen3_8b": {
             "runtime_binary_present": bool(ollama_binary),
-            "model_presence": "unknown_until_runtime_probe",
+            "runtime_service_reachable": False,
+            "selected_model_present": False,
+            "selected_model_name": "",
+            "inference_attempted": False,
+            "inference_verified": False,
+            "inference_exit_code": None,
             "next_action": (
                 "Run make validate-real-runtime for bounded local inference proof."
                 if ollama_binary
@@ -1020,6 +1062,10 @@ def build_runtime_preflight_report() -> dict[str, Any]:
         "docker_open_interpreter": {
             "docker_binary_present": bool(docker_binary),
             "docker_reachable": docker_reachable,
+            "docker_daemon_reachable": docker_reachable,
+            "bounded_runtime_attempted": False,
+            "bounded_runtime_verified": False,
+            "bounded_runtime_exit_code": None,
             "open_interpreter_policy_verified": oi_policy_present,
             "next_action": (
                 "Run make validate-real-runtime to verify bounded Docker execution."
