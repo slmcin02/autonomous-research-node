@@ -23,7 +23,7 @@
 	run validate compare benchmark review promote replay release-status \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs \
-	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack probe-components validate-free-mode-runtime validate-real-runtime elite-check start-here setup-check clear-core-partials
+	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack probe-components validate-free-mode-runtime validate-real-runtime elite-check start-here setup-check clear-core-partials bootstrap-core-runtime verify-core-runtime
 
 install:
 	python -m pip install -e .[dev]
@@ -399,3 +399,9 @@ confidence-status:
 
 clear-core-partials:
 	python scripts/locked_stack.py clear-core-partials
+
+bootstrap-core-runtime:
+	python scripts/locked_stack.py bootstrap-core-runtime
+
+verify-core-runtime:
+	python scripts/locked_stack.py verify-core-runtime

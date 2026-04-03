@@ -251,3 +251,65 @@ def test_mcp_lane_remains_advanced_non_blocking() -> None:
     assert mcp_row["runtime_gate_classification"] == "advanced_non_blocking"
     assert mcp_row["core_runtime_gate"] is False
     assert mcp_row["advanced_interoperability_lane"] is True
+
+
+def test_bootstrap_scripts_are_dry_run_by_default() -> None:
+    for script_name, lane in (
+        ("bootstrap_lean4.py", "lean4"),
+        ("bootstrap_qwen_ollama.py", "qwen3_8b"),
+        ("bootstrap_docker_runtime.py", "docker_open_interpreter"),
+    ):
+        completed = subprocess.run(
+            [sys.executable, f"scripts/{script_name}", "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert completed.returncode == 0, completed.stderr
+        payload = json.loads(completed.stdout)
+        assert payload["lane"] == lane
+        assert payload["bootstrap_mode"] == "dry_run"
+        assert payload["commands"]
+        assert payload["executed_commands"] == []
+        assert payload["status"] in {"missing", "installed_but_unreachable", "installed_but_unverified", "verified"}
+
+
+def test_verify_scripts_return_code_matches_ok_flag() -> None:
+    for script_name in ("verify_lean_runtime.py", "verify_qwen_runtime.py", "verify_docker_runtime.py"):
+        completed = subprocess.run(
+            [sys.executable, f"scripts/{script_name}", "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        payload = json.loads(completed.stdout)
+        assert payload["status"] in {"verified", "failed"}
+        assert (completed.returncode == 0) == bool(payload["ok"])
+
+
+def test_bootstrap_and_verify_core_runtime_commands(tmp_path: Path) -> None:
+    bootstrap = subprocess.run(
+        [sys.executable, "scripts/locked_stack.py", "bootstrap-core-runtime", "--output-dir", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bootstrap.returncode == 0, bootstrap.stderr
+    bootstrap_payload = json.loads(bootstrap.stdout)
+    assert bootstrap_payload["command"] == "bootstrap-core-runtime"
+    assert "core_counts" in bootstrap_payload
+    assert len(bootstrap_payload["core_lanes"]) == 3
+    assert any("bootstrap_script" in lane for lane in bootstrap_payload["core_lanes"])
+
+    verify = subprocess.run(
+        [sys.executable, "scripts/locked_stack.py", "verify-core-runtime", "--output-dir", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert verify.returncode in {0, 1}
+    verify_payload = json.loads(verify.stdout)
+    assert verify_payload["command"] == "verify-core-runtime"
+    assert "core_counts" in verify_payload
+    assert "core_lane_status" in verify_payload
+    assert set(verify_payload["core_lane_status"]) == {"lean4", "qwen3_8b", "docker_open_interpreter"}
