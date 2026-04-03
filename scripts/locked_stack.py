@@ -17,6 +17,7 @@ from services.stack_contract import (
     build_free_mode_runtime_proof,
     build_probe_health_aggregation,
     build_retrieval_literature_truth_report,
+    build_runtime_preflight_report,
     build_stack_contract_report,
     run_component_probes,
 )
@@ -52,6 +53,7 @@ def generate(output_dir: Path, with_probes: bool = False) -> dict[str, str]:
             "bounded_execution_contract_report.json", build_bounded_execution_contract(), output_dir
         ),
         "probe_health_aggregation.json": _write("probe_health_aggregation.json", build_probe_health_aggregation(probes), output_dir),
+        "runtime_preflight_report.json": _write("runtime_preflight_report.json", build_runtime_preflight_report(), output_dir),
         "free_mode_runtime_proof.json": _write(
             "free_mode_runtime_proof.json",
             build_free_mode_runtime_proof(probes, component_health),
@@ -110,7 +112,7 @@ def validate(output_dir: Path, with_probes: bool = False) -> int:
     bounded = _load(output_dir / "bounded_execution_contract_report.json")
     checks.append((bounded.get("unrestricted_execution_default") is False, "unrestricted execution must not be default"))
     free_mode = _load(output_dir / "free_mode_runtime_proof.json")
-    checks.append((free_mode.get("assessment") == "phase_3c_free_mode_runtime_proof", "free-mode runtime proof artifact present"))
+    checks.append((free_mode.get("assessment") == "phase_3h_free_mode_runtime_proof", "free-mode runtime proof artifact present"))
 
     payload = {
         "ok": all(ok for ok, _ in checks),
@@ -125,6 +127,8 @@ def doctor(output_dir: Path) -> int:
     generate(output_dir, with_probes=True)
     free_mode = _load(output_dir / "free_mode_runtime_proof.json")
     summary = free_mode.get("summary", {})
+    core_readiness = free_mode.get("core_runtime_readiness", {})
+    advanced_readiness = free_mode.get("advanced_interoperability_readiness", {})
     partial = summary.get("probe_partial", [])
     blocked = summary.get("blocked", [])
     next_action = "make validate-free-mode-runtime"
@@ -134,6 +138,9 @@ def doctor(output_dir: Path) -> int:
         "ok": True,
         "command": "doctor",
         "status": free_mode.get("status"),
+        "core_runtime_ready": core_readiness.get("ready", free_mode.get("free_mode_runtime_proven_for_core_stack")),
+        "advanced_interoperability_ready": advanced_readiness.get("fully_ready", False),
+        "mcp_role": "advanced interoperability lane (non-blocking for core research readiness)",
         "counts": {
             "healthy": len(summary.get("runtime_proven", [])),
             "partial": len(partial),
@@ -144,6 +151,8 @@ def doctor(output_dir: Path) -> int:
         "partial_components": partial,
         "blocked_components": blocked,
         "partial_lane_details": free_mode.get("partial_lane_details", []),
+        "core_partial_lane_details": free_mode.get("core_partial_lane_details", []),
+        "advanced_interoperability_readiness": advanced_readiness,
     }
     print(json.dumps(payload, indent=2))
     return 0
@@ -153,13 +162,14 @@ def quickstart_check(output_dir: Path) -> int:
     generate(output_dir, with_probes=True)
     free_mode = _load(output_dir / "free_mode_runtime_proof.json")
     summary = free_mode.get("summary", {})
+    advanced_readiness = free_mode.get("advanced_interoperability_readiness", {})
     payload = {
         "ok": True,
         "command": "quickstart-check",
         "operator_flow": [
             "make start-here",
-            "make setup-check",
-            "make validate-free-mode-runtime",
+            "make elite-check",
+            "make validate-real-runtime",
             "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
         ],
@@ -170,6 +180,9 @@ def quickstart_check(output_dir: Path) -> int:
             "optional_disabled": len(summary.get("optional_disabled", [])),
         },
         "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
+        "core_runtime_readiness": free_mode.get("core_runtime_readiness", {}),
+        "advanced_interoperability_readiness": advanced_readiness,
+        "mcp_role": "advanced interoperability lane (non-blocking)",
         "partial_lane_details": free_mode.get("partial_lane_details", []),
         "next_action": (
             "RUN_ID=<run_id> make release-status"
@@ -185,6 +198,7 @@ def start_here(output_dir: Path) -> int:
     generate(output_dir, with_probes=True)
     free_mode = _load(output_dir / "free_mode_runtime_proof.json")
     summary = free_mode.get("summary", {})
+    advanced_readiness = free_mode.get("advanced_interoperability_readiness", {})
     payload = {
         "ok": True,
         "command": "start-here",
@@ -193,6 +207,7 @@ def start_here(output_dir: Path) -> int:
             if free_mode.get("free_mode_runtime_proven_for_core_stack")
             else "Core free-mode stack is not yet fully runtime-proven; see partial lanes."
         ),
+        "mcp_role": "MCP remains available as an advanced interoperability lane and does not block core research readiness.",
         "counts": {
             "required_components": free_mode.get("required_component_count"),
             "runtime_proven_required": free_mode.get("required_runtime_proven_count"),
@@ -202,12 +217,14 @@ def start_here(output_dir: Path) -> int:
             "optional_disabled": len(summary.get("optional_disabled", [])),
         },
         "next_actions": [
-            "make setup-check",
-            "make validate-free-mode-runtime",
+            "make elite-check",
+            "make validate-real-runtime",
             "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
         ],
         "partial_lane_details": free_mode.get("partial_lane_details", []),
+        "core_runtime_readiness": free_mode.get("core_runtime_readiness", {}),
+        "advanced_interoperability_readiness": advanced_readiness,
     }
     print(json.dumps(payload, indent=2))
     return 0
@@ -218,6 +235,7 @@ def setup_check(output_dir: Path) -> int:
     free_mode = _load(output_dir / "free_mode_runtime_proof.json")
     summary = free_mode.get("summary", {})
     partial_lane_details = free_mode.get("partial_lane_details", [])
+    core_partial_lane_details = free_mode.get("core_partial_lane_details", [])
     payload = {
         "ok": True,
         "command": "setup-check",
@@ -230,9 +248,11 @@ def setup_check(output_dir: Path) -> int:
         },
         "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
         "partial_lane_details": partial_lane_details,
+        "core_partial_lane_details": core_partial_lane_details,
+        "advanced_interoperability_readiness": free_mode.get("advanced_interoperability_readiness", {}),
         "next_action": (
             "make validate-free-mode-runtime"
-            if not partial_lane_details
+            if not core_partial_lane_details
             else "Run listed remediation_command values for partial lanes, then rerun make validate-free-mode-runtime"
         ),
     }
@@ -253,6 +273,8 @@ def main() -> int:
             "validate-locked-stack",
             "probe-components",
             "validate-free-mode-runtime",
+            "validate-real-runtime",
+            "elite-check",
             "doctor",
             "quickstart-check",
             "start-here",
@@ -290,6 +312,8 @@ def main() -> int:
             "operator_summary": {
                 "status": free_mode.get("status"),
                 "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
+                "core_runtime_readiness": free_mode.get("core_runtime_readiness", {}),
+                "advanced_interoperability_readiness": free_mode.get("advanced_interoperability_readiness", {}),
                 "required_runtime_proven_count": free_mode.get("required_runtime_proven_count"),
                 "required_component_count": free_mode.get("required_component_count"),
                 "healthy_count": free_mode.get("healthy_count", len(free_mode.get("summary", {}).get("runtime_proven", []))),
@@ -302,15 +326,86 @@ def main() -> int:
                 "blocked_components": free_mode.get("summary", {}).get("blocked", []),
                 "partial_components": free_mode.get("summary", {}).get("probe_partial", []),
                 "partial_lane_details": free_mode.get("partial_lane_details", []),
+                "core_partial_lane_details": free_mode.get("core_partial_lane_details", []),
                 "optional_disabled_components": free_mode.get("summary", {}).get("optional_disabled", []),
                 "next_action": (
                     "RUN_ID=<run_id> make release-status"
                     if free_mode.get("free_mode_runtime_proven_for_core_stack")
-                    else "Run make doctor and resolve listed partial/blocked lanes, then rerun make validate-free-mode-runtime"
+                    else "Run make doctor and resolve listed core_partial_lane_details, then rerun make validate-free-mode-runtime"
                 ),
             },
         }
         print(json.dumps(summary, indent=2))
+        return 0
+    if args.command == "validate-real-runtime":
+        paths = generate(output_dir, with_probes=True)
+        free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+        payload = {
+            "ok": True,
+            "command": "validate-real-runtime",
+            "artifacts_refreshed": {
+                "component_health_matrix": paths["component_health_matrix.json"],
+                "free_mode_runtime_proof": paths["free_mode_runtime_proof.json"],
+                "mcp_tool_health_report": paths["mcp_tool_health_report.json"],
+                "cost_governance_runtime_truth_report": paths["cost_governance_runtime_truth_report.json"],
+            },
+            "operator_summary": {
+                "healthy_count": free_mode.get("healthy_count", len(free_mode.get("summary", {}).get("runtime_proven", []))),
+                "partial_count": free_mode.get("partial_count", len(free_mode.get("summary", {}).get("probe_partial", []))),
+                "blocked_count": free_mode.get("blocked_count", len(free_mode.get("summary", {}).get("blocked", []))),
+                "optional_disabled_count": free_mode.get(
+                    "optional_disabled_count",
+                    len(free_mode.get("summary", {}).get("optional_disabled", [])),
+                ),
+                "partial_lane_details": free_mode.get("partial_lane_details", []),
+                "core_partial_lane_details": free_mode.get("core_partial_lane_details", []),
+                "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
+                "core_runtime_readiness": free_mode.get("core_runtime_readiness", {}),
+                "advanced_interoperability_readiness": free_mode.get("advanced_interoperability_readiness", {}),
+                "mcp_role": "advanced interoperability lane (non-blocking for core readiness)",
+                "next_action": (
+                    "RUN_ID=<run_id> make confidence-status && RUN_ID=<run_id> make release-status"
+                    if free_mode.get("free_mode_runtime_proven_for_core_stack")
+                    else "Run make elite-check and execute listed remediation_command values for core_partial_lane_details."
+                ),
+            },
+        }
+        print(json.dumps(payload, indent=2))
+        return 0
+    if args.command == "elite-check":
+        generate(output_dir, with_probes=True)
+        preflight = _load(output_dir / "runtime_preflight_report.json")
+        free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+        partial_details = free_mode.get("partial_lane_details", [])
+        core_partial_details = free_mode.get("core_partial_lane_details", [])
+        payload = {
+            "ok": True,
+            "command": "elite-check",
+            "preflight": preflight,
+            "counts": {
+                "healthy_count": free_mode.get("healthy_count", len(free_mode.get("summary", {}).get("runtime_proven", []))),
+                "partial_count": free_mode.get("partial_count", len(free_mode.get("summary", {}).get("probe_partial", []))),
+                "blocked_count": free_mode.get("blocked_count", len(free_mode.get("summary", {}).get("blocked", []))),
+                "optional_disabled_count": free_mode.get(
+                    "optional_disabled_count",
+                    len(free_mode.get("summary", {}).get("optional_disabled", [])),
+                ),
+            },
+            "remaining_partial_lanes": [row.get("component_name") for row in partial_details],
+            "remaining_core_partial_lanes": [row.get("component_name") for row in core_partial_details],
+            "partial_lane_details": partial_details,
+            "core_partial_lane_details": core_partial_details,
+            "free_mode_runtime_proven_for_core_stack": free_mode.get("free_mode_runtime_proven_for_core_stack"),
+            "core_runtime_readiness": free_mode.get("core_runtime_readiness", {}),
+            "advanced_interoperability_readiness": free_mode.get("advanced_interoperability_readiness", {}),
+            "mcp_role": "advanced interoperability lane (optional improvement; non-blocking for core research operation)",
+            "next_action": (
+                "make validate-real-runtime"
+                if not free_mode.get("free_mode_runtime_proven_for_core_stack")
+                else "RUN_ID=<run_id> make confidence-status"
+            ),
+        }
+        print(json.dumps(payload, indent=2))
         return 0
     if args.command == "doctor":
         return doctor(output_dir)

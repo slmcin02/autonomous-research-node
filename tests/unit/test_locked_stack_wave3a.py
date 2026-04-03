@@ -22,6 +22,10 @@ def test_stack_contract_is_static_shape() -> None:
     assert len(report) >= 15
     required = {"component_name", "layer", "required_status", "free_first_status", "fallback_behavior"}
     assert required.issubset(report[0])
+    by_name = {row["component_name"]: row for row in report}
+    assert by_name["MCP tool interface layer"]["required_status"] == "advanced_optional"
+    assert by_name["MCP tool interface layer"]["core_runtime_gate"] is False
+    assert by_name["MCP tool interface layer"]["advanced_interoperability_lane"] is True
 
 
 def test_component_health_no_file_exists_overclaim() -> None:
@@ -85,7 +89,7 @@ def test_free_mode_runtime_proof_artifact_shape() -> None:
     probes = run_component_probes()
     matrix = build_component_health_matrix(probes)
     artifact = build_free_mode_runtime_proof(probes, matrix)
-    assert artifact["assessment"] == "phase_3c_free_mode_runtime_proof"
+    assert artifact["assessment"] == "phase_3h_free_mode_runtime_proof"
     assert isinstance(artifact["summary"]["runtime_proven"], list)
     assert artifact["required_component_count"] >= artifact["required_runtime_proven_count"]
 

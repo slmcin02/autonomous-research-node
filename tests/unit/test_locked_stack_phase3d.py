@@ -26,6 +26,7 @@ def test_lean_probe_reason_transitions(monkeypatch) -> None:
     assert payload["probe_details"]["lane_state"] == "scaffold_generated_only"
     assert payload["probe_details"]["binary_present"] is False
     assert payload["probe_details"]["verification_attempted"] is False
+    assert "verification_mode" in payload["probe_details"]
     assert "Install Lean 4" in payload["probe_details"]["next_action"]
     assert payload["probe_details"]["remediation_command"]
     assert payload["current_status"] == "partial"
@@ -47,6 +48,8 @@ def test_qwen_contract_only_vs_runtime_verified(monkeypatch) -> None:
     monkeypatch.setattr("services.stack_contract.shutil.which", lambda name: None)
     payload = stack_contract._probe_qwen_runtime()
     assert payload["probe_details"]["runtime_reason"] == "runtime_binary_missing"
+    assert payload["probe_details"]["runtime_binary_present"] is False
+    assert payload["probe_details"]["inference_verified"] is False
     assert "Install Ollama" in payload["probe_details"]["next_action"]
     assert payload["probe_details"]["remediation_command"]
     assert payload["current_status"] == "partial"
@@ -64,6 +67,9 @@ def test_qwen_contract_only_vs_runtime_verified(monkeypatch) -> None:
     monkeypatch.setattr("services.stack_contract.subprocess.run", _fake_run)
     payload = stack_contract._probe_qwen_runtime()
     assert payload["probe_details"]["runtime_reason"] == "local_inference_verified"
+    assert payload["probe_details"]["runtime_binary_present"] is True
+    assert payload["probe_details"]["inference_attempted"] is True
+    assert payload["probe_details"]["inference_verified"] is True
     assert "verified" in payload["probe_details"]["next_action"].lower()
     assert payload["probe_details"]["remediation_command"] == "None"
     assert payload["current_status"] == "healthy"
@@ -79,13 +85,20 @@ def test_mcp_and_bounded_execution_honesty(monkeypatch) -> None:
         "services.intake.mcp_server.mcp_tool_health_report",
         lambda: {
             "runtime_readiness": "command_present_only",
-            "negotiation": {"initialize": "manifest_advertised_only", "full_mcp_runtime_verified": False},
+            "negotiation": {
+                "initialize": "manifest_advertised_only",
+                "full_mcp_runtime_verified": False,
+                "initialize_attempted": False,
+            },
             "disabled_state_clarity": True,
+            "local_stdio_runtime_surface": {"all_commands_registered": True, "mcp_binary_present": False},
         },
     )
     mcp_payload = stack_contract._probe_mcp_runtime()
     assert mcp_payload["current_status"] == "partial"
     assert mcp_payload["probe_details"]["full_protocol_runtime_verified"] is False
+    assert mcp_payload["probe_details"]["protocol_runtime_verified"] is False
+    assert mcp_payload["probe_details"]["initialize_attempted"] is False
     assert mcp_payload["probe_details"]["reason"] in {"command_surface_only", "manifest_and_registration_verified"}
     assert "next_action" in mcp_payload["probe_details"]
     assert mcp_payload["probe_details"]["remediation_command"]
@@ -96,6 +109,9 @@ def test_mcp_and_bounded_execution_honesty(monkeypatch) -> None:
     monkeypatch.setattr("services.stack_contract.shutil.which", lambda name: None)
     bounded_payload = stack_contract._probe_bounded_execution()
     assert bounded_payload["probe_details"]["reason"] == "docker_binary_missing"
+    assert bounded_payload["probe_details"]["docker_binary_present"] is False
+    assert bounded_payload["probe_details"]["docker_reachable"] is False
+    assert bounded_payload["probe_details"]["open_interpreter_policy_verified"] is True
     assert "Install Docker" in bounded_payload["probe_details"]["next_action"]
     assert bounded_payload["probe_details"]["remediation_command"]
     assert bounded_payload["current_status"] == "partial"
@@ -109,3 +125,39 @@ def test_doctor_and_quickstart_check_commands(tmp_path: Path) -> None:
         payload = json.loads(completed.stdout)
         assert payload["command"] == cmd_name
         assert "counts" in payload
+        if cmd_name in {"doctor", "quickstart-check", "start-here"}:
+            assert "advanced_interoperability_readiness" in payload
+
+
+def test_elite_and_real_runtime_commands(tmp_path: Path) -> None:
+    for cmd_name in ("elite-check", "validate-real-runtime"):
+        cmd = [sys.executable, "scripts/locked_stack.py", cmd_name, "--output-dir", str(tmp_path)]
+        completed = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        assert completed.returncode == 0, completed.stderr
+        payload = json.loads(completed.stdout)
+        assert payload["command"] == cmd_name
+    elite_payload = json.loads(
+        subprocess.run(
+            [sys.executable, "scripts/locked_stack.py", "elite-check", "--output-dir", str(tmp_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+    )
+    assert "preflight" in elite_payload
+    assert "lean4" in elite_payload["preflight"]
+    assert "core_runtime_readiness" in elite_payload
+    assert "advanced_interoperability_readiness" in elite_payload
+    assert "mcp_role" in elite_payload
+    real_payload = json.loads(
+        subprocess.run(
+            [sys.executable, "scripts/locked_stack.py", "validate-real-runtime", "--output-dir", str(tmp_path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+    )
+    assert "operator_summary" in real_payload
+    assert "partial_lane_details" in real_payload["operator_summary"]
+    assert "core_partial_lane_details" in real_payload["operator_summary"]
+    assert "advanced_interoperability_readiness" in real_payload["operator_summary"]

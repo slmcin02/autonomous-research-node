@@ -2,7 +2,10 @@
   "negotiation": {
     "initialize": "manifest_advertised_only",
     "capabilities_advertised": true,
-    "full_mcp_runtime_verified": false
+    "full_mcp_runtime_verified": false,
+    "initialize_attempted": false,
+    "initialize_returncode": null,
+    "initialize_error": ""
   },
   "manifest_generation": true,
   "capability_advertisement": true,

@@ -1,6 +1,6 @@
 {
-  "assessment": "phase_3c_free_mode_runtime_proof",
-  "runtime_proof_timestamp": "2026-03-31T17:05:52Z",
+  "assessment": "phase_3h_free_mode_runtime_proof",
+  "runtime_proof_timestamp": "2026-04-03T12:38:54Z",
   "summary": {
     "runtime_proven": [
       "LangGraph orchestrator",
@@ -27,11 +27,36 @@
       "Leanstral proof assistant",
       "Qwen3.5-9B benchmark branch"
     ],
-    "config_only": []
+    "advanced_non_blocking": [
+      "MCP tool interface layer"
+    ],
+    "config_only": [
+      "Qwen3.5-9B benchmark branch"
+    ]
   },
-  "required_component_count": 15,
+  "required_component_count": 14,
   "required_runtime_proven_count": 11,
   "free_mode_runtime_proven_for_core_stack": false,
+  "core_runtime_readiness": {
+    "ready": false,
+    "required_component_count": 14,
+    "runtime_proven_required_count": 11,
+    "core_partial_count": 3,
+    "core_blocked_count": 0
+  },
+  "advanced_interoperability_readiness": {
+    "lane_names": [
+      "MCP tool interface layer"
+    ],
+    "runtime_proven": [],
+    "partial": [
+      "MCP tool interface layer"
+    ],
+    "blocked": [],
+    "fully_ready": false,
+    "non_blocking_for_core_research_operation": true,
+    "matters_for_basic_research_operation_right_now": false
+  },
   "status": "partial",
   "status_reason": "one or more required components are partial/config_only/blocked",
   "optional_paid_paths_intentionally_disabled": [
@@ -40,26 +65,75 @@
     "managed Langfuse SaaS"
   ],
   "probe_count": 16,
+  "healthy_count": 12,
+  "partial_count": 4,
+  "blocked_count": 0,
+  "optional_disabled_count": 2,
   "partial_lane_details": [
     {
       "component_name": "Lean 4 formal verifier",
+      "required_status": "required",
+      "runtime_gate_classification": "core_required",
+      "blocks_core_readiness": true,
       "reason": "lean_binary_missing",
-      "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime."
+      "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
     },
     {
       "component_name": "Qwen3-8B baseline worker",
+      "required_status": "required",
+      "runtime_gate_classification": "core_required",
+      "blocks_core_readiness": true,
       "reason": "runtime_binary_missing",
-      "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime."
+      "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl -fsSL https://ollama.com/install.sh | sh"
     },
     {
       "component_name": "MCP tool interface layer",
-      "reason": "registration_verified_protocol_unproven",
-      "next_action": "Run an end-to-end MCP initialize/negotiation session to promote to protocol runtime proof."
+      "required_status": "advanced_optional",
+      "runtime_gate_classification": "advanced_non_blocking",
+      "blocks_core_readiness": false,
+      "reason": "manifest_and_registration_verified",
+      "next_action": "Run an end-to-end MCP initialize/negotiation session to promote to protocol runtime proof.",
+      "remediation_command": "python scripts/locked_stack.py inspect-mcp-health"
     },
     {
       "component_name": "Docker/Open Interpreter bounded execution",
+      "required_status": "required",
+      "runtime_gate_classification": "core_required",
+      "blocks_core_readiness": true,
       "reason": "docker_binary_missing",
-      "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime."
+      "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl -fsSL https://get.docker.com | sh"
+    }
+  ],
+  "core_partial_lane_details": [
+    {
+      "component_name": "Lean 4 formal verifier",
+      "required_status": "required",
+      "runtime_gate_classification": "core_required",
+      "blocks_core_readiness": true,
+      "reason": "lean_binary_missing",
+      "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
+    },
+    {
+      "component_name": "Qwen3-8B baseline worker",
+      "required_status": "required",
+      "runtime_gate_classification": "core_required",
+      "blocks_core_readiness": true,
+      "reason": "runtime_binary_missing",
+      "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl -fsSL https://ollama.com/install.sh | sh"
+    },
+    {
+      "component_name": "Docker/Open Interpreter bounded execution",
+      "required_status": "required",
+      "runtime_gate_classification": "core_required",
+      "blocks_core_readiness": true,
+      "reason": "docker_binary_missing",
+      "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime.",
+      "remediation_command": "curl -fsSL https://get.docker.com | sh"
     }
   ]
 }
