@@ -1055,7 +1055,7 @@ def build_free_mode_runtime_proof(
         name = row["component_name"]
         status = row["current_status"]
         required = component_required_status.get(name, "required")
-        if required in OPTIONAL_STATUSES:
+        if required in OPTIONAL_STATUSES or required == "benchmark_only":
             by_status["optional_disabled"].append(name)
         elif status == "healthy":
             by_status["runtime_proven"].append(name)
@@ -1067,8 +1067,6 @@ def build_free_mode_runtime_proof(
             by_status["config_only"].append(name)
         if required in ADVANCED_NON_BLOCKING_STATUSES:
             by_status["advanced_non_blocking"].append(name)
-        if required == "benchmark_only":
-            by_status["optional_disabled"].append(name)
     required_components = [c.component_name for c in LOCKED_COMPONENTS if c.required_status in CORE_REQUIRED_STATUSES]
     proven_required = [name for name in required_components if name in by_status["runtime_proven"]]
     core_ready = len(proven_required) == len(required_components)

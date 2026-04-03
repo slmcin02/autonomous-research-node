@@ -1,6 +1,6 @@
 {
   "assessment": "phase_3h_free_mode_runtime_proof",
-  "runtime_proof_timestamp": "2026-04-03T12:38:54Z",
+  "runtime_proof_timestamp": "2026-04-03T14:49:03Z",
   "summary": {
     "runtime_proven": [
       "LangGraph orchestrator",
@@ -30,9 +30,7 @@
     "advanced_non_blocking": [
       "MCP tool interface layer"
     ],
-    "config_only": [
-      "Qwen3.5-9B benchmark branch"
-    ]
+    "config_only": []
   },
   "required_component_count": 14,
   "required_runtime_proven_count": 11,

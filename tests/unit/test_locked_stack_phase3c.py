@@ -116,3 +116,9 @@ def test_mcp_partial_is_non_blocking_for_core_readiness() -> None:
     assert proof["core_runtime_readiness"]["ready"] is True
     assert proof["advanced_interoperability_readiness"]["partial"] == ["MCP tool interface layer"]
     assert proof["advanced_interoperability_readiness"]["non_blocking_for_core_research_operation"] is True
+
+
+def test_benchmark_only_lane_not_duplicated_between_optional_and_config_only() -> None:
+    proof = build_free_mode_runtime_proof({}, build_component_health_matrix({}))
+    assert "Qwen3.5-9B benchmark branch" in proof["summary"]["optional_disabled"]
+    assert "Qwen3.5-9B benchmark branch" not in proof["summary"]["config_only"]
