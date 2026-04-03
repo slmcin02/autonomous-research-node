@@ -12,6 +12,7 @@ from services.stack_contract import (
     STATUS_VOCABULARY,
     build_bounded_execution_contract,
     build_component_health_matrix,
+    build_core_partials_bootstrap_report,
     build_cost_governance_report,
     build_cost_governance_runtime_truth_report,
     build_free_mode_runtime_proof,
@@ -169,6 +170,7 @@ def quickstart_check(output_dir: Path) -> int:
         "operator_flow": [
             "make start-here",
             "make elite-check",
+            "make clear-core-partials",
             "make validate-real-runtime",
             "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
@@ -218,6 +220,7 @@ def start_here(output_dir: Path) -> int:
         },
         "next_actions": [
             "make elite-check",
+            "make clear-core-partials",
             "make validate-real-runtime",
             "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
@@ -260,6 +263,37 @@ def setup_check(output_dir: Path) -> int:
     return 0
 
 
+def clear_core_partials(output_dir: Path) -> int:
+    paths = generate(output_dir, with_probes=True)
+    free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+    preflight = _load(output_dir / "runtime_preflight_report.json")
+    bootstrap = build_core_partials_bootstrap_report()
+    payload = {
+        "ok": True,
+        "command": "clear-core-partials",
+        "artifacts_refreshed": {
+            "component_health_matrix": paths["component_health_matrix.json"],
+            "runtime_preflight_report": paths["runtime_preflight_report.json"],
+            "free_mode_runtime_proof": paths["free_mode_runtime_proof.json"],
+        },
+        "core_counts": {
+            "core_required_count": free_mode.get("core_runtime_readiness", {}).get("required_component_count"),
+            "core_runtime_proven_count": free_mode.get("core_runtime_readiness", {}).get("runtime_proven_required_count"),
+            "core_partial_count": free_mode.get("core_runtime_readiness", {}).get("core_partial_count"),
+            "core_blocked_count": free_mode.get("core_runtime_readiness", {}).get("core_blocked_count"),
+        },
+        "core_partial_bootstrap": bootstrap,
+        "runtime_preflight": preflight,
+        "next_action": (
+            "make validate-real-runtime"
+            if bootstrap.get("core_partial_count", 0) == 0 and bootstrap.get("core_blocked_count", 0) == 0
+            else "Run listed remediation_command values for each lane, then rerun make clear-core-partials."
+        ),
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Locked stack contract and MCP audit tools")
     parser.add_argument(
@@ -279,6 +313,7 @@ def main() -> int:
             "quickstart-check",
             "start-here",
             "setup-check",
+            "clear-core-partials",
         ],
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_DIR))
@@ -415,6 +450,8 @@ def main() -> int:
         return start_here(output_dir)
     if args.command == "setup-check":
         return setup_check(output_dir)
+    if args.command == "clear-core-partials":
+        return clear_core_partials(output_dir)
     return 1
 
 

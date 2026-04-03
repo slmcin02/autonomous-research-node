@@ -23,7 +23,7 @@
 	run validate compare benchmark review promote replay release-status \
 	eval-fast eval-full eval-regression eval-summary \
 	epistemic-challenge-suite validate-epistemic-eval-artifacts compare-epistemic-eval-runs \
-	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack probe-components validate-free-mode-runtime validate-real-runtime elite-check start-here setup-check
+	inspect-stack-contract inspect-component-health inspect-cost-governance inspect-mcp-health validate-locked-stack probe-components validate-free-mode-runtime validate-real-runtime elite-check start-here setup-check clear-core-partials
 
 install:
 	python -m pip install -e .[dev]
@@ -396,3 +396,6 @@ quickstart-check:
 
 confidence-status:
 	python scripts/operator_tools.py confidence-status --artifacts-dir $${ARTIFACTS_DIR:-artifacts} $${RUN_ID:+--run-id $$RUN_ID}
+
+clear-core-partials:
+	python scripts/locked_stack.py clear-core-partials
