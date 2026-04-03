@@ -576,7 +576,13 @@ def build_core_partials_bootstrap_report() -> dict[str, Any]:
     lane_rows = [
         {
             "component_name": "Lean 4 formal verifier",
-            "status": "verified" if lean_readiness == "verified" else "missing" if lean_readiness == "missing" else "installed_but_unverified",
+            "status": (
+                "verified"
+                if lean_readiness == "verified"
+                else "missing"
+                if lean_readiness == "missing"
+                else "installed_but_unverified"
+            ),
             "readiness_level": lean_readiness,
             "binary_present": bool(lean_details.get("binary_present", False)),
             "toolchain_present": bool(lean_details.get("toolchain_present", False)),
@@ -588,7 +594,13 @@ def build_core_partials_bootstrap_report() -> dict[str, Any]:
         },
         {
             "component_name": "Qwen3-8B baseline worker",
-            "status": "verified" if qwen_readiness == "verified" else "missing" if qwen_readiness == "missing" else "installed_but_unverified",
+            "status": (
+                "verified"
+                if qwen_readiness == "verified"
+                else "missing"
+                if qwen_readiness == "missing"
+                else "installed_but_unverified"
+            ),
             "readiness_level": qwen_readiness,
             "runtime_binary_present": bool(qwen_details.get("runtime_binary_present", False)),
             "runtime_service_reachable": bool(qwen_details.get("runtime_service_reachable", False)),
