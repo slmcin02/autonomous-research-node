@@ -576,6 +576,9 @@ def build_core_partials_bootstrap_report() -> dict[str, Any]:
     lane_rows = [
         {
             "component_name": "Lean 4 formal verifier",
+            "lane_key": "lean4",
+            "bootstrap_script": "python scripts/bootstrap_lean4.py",
+            "verify_script": "python scripts/verify_lean_runtime.py",
             "status": (
                 "verified"
                 if lean_readiness == "verified"
@@ -594,6 +597,9 @@ def build_core_partials_bootstrap_report() -> dict[str, Any]:
         },
         {
             "component_name": "Qwen3-8B baseline worker",
+            "lane_key": "qwen3_8b",
+            "bootstrap_script": "python scripts/bootstrap_qwen_ollama.py",
+            "verify_script": "python scripts/verify_qwen_runtime.py",
             "status": (
                 "verified"
                 if qwen_readiness == "verified"
@@ -614,6 +620,9 @@ def build_core_partials_bootstrap_report() -> dict[str, Any]:
         },
         {
             "component_name": "Docker/Open Interpreter bounded execution",
+            "lane_key": "docker_open_interpreter",
+            "bootstrap_script": "python scripts/bootstrap_docker_runtime.py",
+            "verify_script": "python scripts/verify_docker_runtime.py",
             "status": (
                 "verified"
                 if bounded_readiness == "verified"

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -170,7 +171,8 @@ def quickstart_check(output_dir: Path) -> int:
         "operator_flow": [
             "make start-here",
             "make elite-check",
-            "make clear-core-partials",
+            "make bootstrap-core-runtime",
+            "make verify-core-runtime",
             "make validate-real-runtime",
             "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
@@ -220,7 +222,8 @@ def start_here(output_dir: Path) -> int:
         },
         "next_actions": [
             "make elite-check",
-            "make clear-core-partials",
+            "make bootstrap-core-runtime",
+            "make verify-core-runtime",
             "make validate-real-runtime",
             "RUN_ID=<run_id> make confidence-status",
             "RUN_ID=<run_id> make release-status",
@@ -294,6 +297,99 @@ def clear_core_partials(output_dir: Path) -> int:
     return 0
 
 
+def bootstrap_core_runtime(output_dir: Path) -> int:
+    paths = generate(output_dir, with_probes=True)
+    bootstrap = build_core_partials_bootstrap_report()
+    payload = {
+        "ok": True,
+        "command": "bootstrap-core-runtime",
+        "artifacts_refreshed": {
+            "component_health_matrix": paths["component_health_matrix.json"],
+            "runtime_preflight_report": paths["runtime_preflight_report.json"],
+            "free_mode_runtime_proof": paths["free_mode_runtime_proof.json"],
+        },
+        "core_lanes": bootstrap["lanes"],
+        "core_counts": {
+            "core_required_count": bootstrap["core_required_count"],
+            "core_runtime_proven_count": bootstrap["core_runtime_proven_count"],
+            "core_partial_count": bootstrap["core_partial_count"],
+            "core_blocked_count": bootstrap["core_blocked_count"],
+        },
+        "operator_flow": [
+            "make start-here",
+            "make elite-check",
+            "make bootstrap-core-runtime",
+            "make verify-core-runtime",
+            "make validate-real-runtime",
+            "RUN_ID=<run_id> make confidence-status",
+            "RUN_ID=<run_id> make release-status",
+        ],
+        "next_action": (
+            "make verify-core-runtime"
+            if bootstrap["core_partial_count"] == 0 and bootstrap["core_blocked_count"] == 0
+            else "Run each lane bootstrap_script with --yes, then rerun make bootstrap-core-runtime."
+        ),
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
+def verify_core_runtime(output_dir: Path) -> int:
+    verify_commands = [
+        ("lean4", [sys.executable, "scripts/verify_lean_runtime.py", "--json"]),
+        ("qwen3_8b", [sys.executable, "scripts/verify_qwen_runtime.py", "--json"]),
+        ("docker_open_interpreter", [sys.executable, "scripts/verify_docker_runtime.py", "--json"]),
+    ]
+    verify_results: list[dict[str, object]] = []
+    for lane, cmd in verify_commands:
+        completed = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        parsed: dict[str, object]
+        try:
+            parsed = json.loads(completed.stdout) if completed.stdout.strip() else {}
+        except json.JSONDecodeError:
+            parsed = {"lane": lane, "ok": False, "status": "failed", "summary": "invalid_json_output"}
+        verify_results.append(
+            {
+                "lane": lane,
+                "command": " ".join(cmd),
+                "returncode": completed.returncode,
+                "result": parsed,
+            }
+        )
+
+    paths = generate(output_dir, with_probes=True)
+    bootstrap = build_core_partials_bootstrap_report()
+    by_lane = {row["lane_key"]: row for row in bootstrap["lanes"]}
+    payload = {
+        "ok": all(row["returncode"] == 0 for row in verify_results),
+        "command": "verify-core-runtime",
+        "verification_results": verify_results,
+        "artifacts_refreshed": {
+            "component_health_matrix": paths["component_health_matrix.json"],
+            "runtime_preflight_report": paths["runtime_preflight_report.json"],
+            "free_mode_runtime_proof": paths["free_mode_runtime_proof.json"],
+        },
+        "core_counts": {
+            "core_required_count": bootstrap["core_required_count"],
+            "core_runtime_proven_count": bootstrap["core_runtime_proven_count"],
+            "core_partial_count": bootstrap["core_partial_count"],
+            "core_blocked_count": bootstrap["core_blocked_count"],
+        },
+        "core_lane_status": {
+            "lean4": by_lane["lean4"]["readiness_level"],
+            "qwen3_8b": by_lane["qwen3_8b"]["readiness_level"],
+            "docker_open_interpreter": by_lane["docker_open_interpreter"]["readiness_level"],
+        },
+        "next_action": (
+            "make validate-real-runtime"
+            if bootstrap["core_partial_count"] == 0 and bootstrap["core_blocked_count"] == 0
+            else "Run make bootstrap-core-runtime and execute each lane remediation_command."
+        ),
+    }
+    print(json.dumps(payload, indent=2))
+    return 0 if payload["ok"] else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Locked stack contract and MCP audit tools")
     parser.add_argument(
@@ -314,6 +410,8 @@ def main() -> int:
             "start-here",
             "setup-check",
             "clear-core-partials",
+            "bootstrap-core-runtime",
+            "verify-core-runtime",
         ],
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_DIR))
@@ -452,6 +550,10 @@ def main() -> int:
         return setup_check(output_dir)
     if args.command == "clear-core-partials":
         return clear_core_partials(output_dir)
+    if args.command == "bootstrap-core-runtime":
+        return bootstrap_core_runtime(output_dir)
+    if args.command == "verify-core-runtime":
+        return verify_core_runtime(output_dir)
     return 1
 
 
