@@ -537,6 +537,103 @@ def _probe_bounded_execution() -> dict[str, Any]:
     }
 
 
+def build_core_partials_bootstrap_report() -> dict[str, Any]:
+    cfg = get_settings()
+    lean_probe = _probe_lean_runtime(cfg)
+    qwen_probe = _probe_qwen_runtime()
+    bounded_probe = _probe_bounded_execution()
+
+    lean_details = lean_probe.get("probe_details", {})
+    qwen_details = qwen_probe.get("probe_details", {})
+    bounded_details = bounded_probe.get("probe_details", {})
+
+    lean_readiness = (
+        "verified"
+        if lean_probe.get("validation_pass")
+        else "missing"
+        if not lean_details.get("binary_present")
+        else "installed_unverified"
+    )
+    qwen_readiness = (
+        "verified"
+        if qwen_probe.get("validation_pass")
+        else "missing"
+        if not qwen_details.get("runtime_binary_present")
+        else "installed_unreachable"
+        if not qwen_details.get("runtime_service_reachable")
+        else "installed_unverified"
+    )
+    bounded_readiness = (
+        "verified"
+        if bounded_probe.get("validation_pass")
+        else "missing"
+        if not bounded_details.get("docker_binary_present")
+        else "installed_unreachable"
+        if not bounded_details.get("docker_daemon_reachable")
+        else "installed_unverified"
+    )
+
+    lane_rows = [
+        {
+            "component_name": "Lean 4 formal verifier",
+            "status": "verified" if lean_readiness == "verified" else "missing" if lean_readiness == "missing" else "installed_but_unverified",
+            "readiness_level": lean_readiness,
+            "binary_present": bool(lean_details.get("binary_present", False)),
+            "toolchain_present": bool(lean_details.get("toolchain_present", False)),
+            "verification_attempted": bool(lean_details.get("verification_attempted", False)),
+            "verification_exit_code": lean_details.get("verification_exit_code"),
+            "verification_mode": lean_details.get("verification_mode", "unknown"),
+            "next_action": lean_details.get("next_action", ""),
+            "remediation_command": lean_details.get("remediation_command", ""),
+        },
+        {
+            "component_name": "Qwen3-8B baseline worker",
+            "status": "verified" if qwen_readiness == "verified" else "missing" if qwen_readiness == "missing" else "installed_but_unverified",
+            "readiness_level": qwen_readiness,
+            "runtime_binary_present": bool(qwen_details.get("runtime_binary_present", False)),
+            "runtime_service_reachable": bool(qwen_details.get("runtime_service_reachable", False)),
+            "selected_model_present": bool(qwen_details.get("selected_model_present", False)),
+            "selected_model_name": qwen_details.get("selected_model_name", ""),
+            "inference_attempted": bool(qwen_details.get("inference_attempted", False)),
+            "inference_verified": bool(qwen_details.get("inference_verified", False)),
+            "inference_exit_code": qwen_details.get("inference_exit_code"),
+            "next_action": qwen_details.get("next_action", ""),
+            "remediation_command": qwen_details.get("remediation_command", ""),
+        },
+        {
+            "component_name": "Docker/Open Interpreter bounded execution",
+            "status": (
+                "verified"
+                if bounded_readiness == "verified"
+                else "missing"
+                if bounded_readiness == "missing"
+                else "installed_but_unverified"
+            ),
+            "readiness_level": bounded_readiness,
+            "docker_binary_present": bool(bounded_details.get("docker_binary_present", False)),
+            "docker_reachable": bool(bounded_details.get("docker_reachable", False)),
+            "docker_daemon_reachable": bool(bounded_details.get("docker_daemon_reachable", False)),
+            "bounded_runtime_attempted": bool(bounded_details.get("bounded_runtime_attempted", False)),
+            "bounded_runtime_verified": bool(bounded_details.get("bounded_runtime_verified", False)),
+            "bounded_runtime_exit_code": bounded_details.get("bounded_runtime_exit_code"),
+            "open_interpreter_policy_verified": bool(bounded_details.get("open_interpreter_policy_verified", False)),
+            "next_action": bounded_details.get("next_action", ""),
+            "remediation_command": bounded_details.get("remediation_command", ""),
+        },
+    ]
+    proven = [row for row in lane_rows if row["readiness_level"] == "verified"]
+    partial = [row for row in lane_rows if row["readiness_level"] in {"installed_unverified", "installed_unreachable"}]
+    blocked = [row for row in lane_rows if row["readiness_level"] == "missing"]
+    return {
+        "assessment": "phase_3k_core_partials_bootstrap",
+        "lanes": lane_rows,
+        "core_required_count": len(lane_rows),
+        "core_runtime_proven_count": len(proven),
+        "core_partial_count": len(partial),
+        "core_blocked_count": len(blocked),
+    }
+
+
 def build_stack_contract_report() -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for comp in LOCKED_COMPONENTS:
@@ -997,56 +1094,35 @@ def build_bounded_execution_contract() -> dict[str, Any]:
 
 
 def build_runtime_preflight_report() -> dict[str, Any]:
-    lean_binary = shutil.which("lean")
-    elan_binary = shutil.which("elan")
-    lake_binary = shutil.which("lake")
-    ollama_binary = shutil.which("ollama")
+    core_bootstrap = build_core_partials_bootstrap_report()
+    lane_map = {row["component_name"]: row for row in core_bootstrap["lanes"]}
+    lean_lane = lane_map["Lean 4 formal verifier"]
+    qwen_lane = lane_map["Qwen3-8B baseline worker"]
+    bounded_lane = lane_map["Docker/Open Interpreter bounded execution"]
     mcp_binary = shutil.which("mcp")
-    docker_binary = shutil.which("docker")
-    docker_reachable = False
-    docker_error = ""
-    if docker_binary:
-        docker_info = subprocess.run(
-            [docker_binary, "info"],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=10,
-        )
-        docker_reachable = docker_info.returncode == 0
-        if docker_info.returncode != 0:
-            docker_error = (docker_info.stderr.strip() or docker_info.stdout.strip() or "docker info failed")[:200]
     oi_policy_present = _path_exists("services/exec/oi_bridge.py")
     return {
         "lean4": {
-            "binary_present": bool(lean_binary),
-            "toolchain_present": bool(elan_binary or lake_binary),
-            "verification_mode": "local_runtime" if lean_binary else "binary_missing",
-            "verification_attempted": False,
-            "verification_exit_code": None,
-            "next_action": (
-                "Run make validate-real-runtime to verify a local theorem."
-                if lean_binary
-                else "Install Lean 4 via elan, then rerun make elite-check."
-            ),
-            "remediation_command": (
-                "None" if lean_binary else "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
-            ),
+            "binary_present": lean_lane["binary_present"],
+            "toolchain_present": lean_lane["toolchain_present"],
+            "verification_mode": lean_lane["verification_mode"],
+            "verification_attempted": lean_lane["verification_attempted"],
+            "verification_exit_code": lean_lane["verification_exit_code"],
+            "readiness_level": lean_lane["readiness_level"],
+            "next_action": lean_lane["next_action"],
+            "remediation_command": lean_lane["remediation_command"],
         },
         "qwen3_8b": {
-            "runtime_binary_present": bool(ollama_binary),
-            "runtime_service_reachable": False,
-            "selected_model_present": False,
-            "selected_model_name": "",
-            "inference_attempted": False,
-            "inference_verified": False,
-            "inference_exit_code": None,
-            "next_action": (
-                "Run make validate-real-runtime for bounded local inference proof."
-                if ollama_binary
-                else "Install Ollama and pull qwen3:8b."
-            ),
-            "remediation_command": ("None" if ollama_binary else "curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b"),
+            "runtime_binary_present": qwen_lane["runtime_binary_present"],
+            "runtime_service_reachable": qwen_lane["runtime_service_reachable"],
+            "selected_model_present": qwen_lane["selected_model_present"],
+            "selected_model_name": qwen_lane["selected_model_name"],
+            "inference_attempted": qwen_lane["inference_attempted"],
+            "inference_verified": qwen_lane["inference_verified"],
+            "inference_exit_code": qwen_lane["inference_exit_code"],
+            "readiness_level": qwen_lane["readiness_level"],
+            "next_action": qwen_lane["next_action"],
+            "remediation_command": qwen_lane["remediation_command"],
         },
         "mcp": {
             "local_runtime_surface_present": bool(mcp_binary),
@@ -1060,23 +1136,18 @@ def build_runtime_preflight_report() -> dict[str, Any]:
             "remediation_command": "None" if mcp_binary else "python -m pip install mcp",
         },
         "docker_open_interpreter": {
-            "docker_binary_present": bool(docker_binary),
-            "docker_reachable": docker_reachable,
-            "docker_daemon_reachable": docker_reachable,
-            "bounded_runtime_attempted": False,
-            "bounded_runtime_verified": False,
-            "bounded_runtime_exit_code": None,
-            "open_interpreter_policy_verified": oi_policy_present,
-            "next_action": (
-                "Run make validate-real-runtime to verify bounded Docker execution."
-                if docker_binary and docker_reachable
-                else "Install Docker and ensure daemon is reachable."
-            ),
-            "remediation_command": (
-                "None" if docker_binary and docker_reachable else "curl -fsSL https://get.docker.com | sh && docker info"
-            ),
-            "diagnostic_error": docker_error,
+            "docker_binary_present": bounded_lane["docker_binary_present"],
+            "docker_reachable": bounded_lane["docker_reachable"],
+            "docker_daemon_reachable": bounded_lane["docker_daemon_reachable"],
+            "bounded_runtime_attempted": bounded_lane["bounded_runtime_attempted"],
+            "bounded_runtime_verified": bounded_lane["bounded_runtime_verified"],
+            "bounded_runtime_exit_code": bounded_lane["bounded_runtime_exit_code"],
+            "open_interpreter_policy_verified": bounded_lane["open_interpreter_policy_verified"] and oi_policy_present,
+            "readiness_level": bounded_lane["readiness_level"],
+            "next_action": bounded_lane["next_action"],
+            "remediation_command": bounded_lane["remediation_command"],
         },
+        "core_partial_bootstrap": core_bootstrap,
         "no_hidden_cloud_dependency": True,
         "paid_default_paths_disabled": True,
     }
@@ -1163,6 +1234,7 @@ def build_free_mode_runtime_proof(
             "ready": core_ready,
             "required_component_count": len(required_components),
             "runtime_proven_required_count": len(proven_required),
+            "core_runtime_proven_count": len(proven_required),
             "core_partial_count": core_partial_count,
             "core_blocked_count": core_blocked_count,
         },

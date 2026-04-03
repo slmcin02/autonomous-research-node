@@ -202,6 +202,7 @@ def test_runtime_preflight_includes_phase3j_core_fields() -> None:
     assert "verification_attempted" in lean
     assert "verification_mode" in lean
     assert "verification_exit_code" in lean
+    assert "readiness_level" in lean
     qwen = report["qwen3_8b"]
     assert "runtime_binary_present" in qwen
     assert "runtime_service_reachable" in qwen
@@ -210,6 +211,7 @@ def test_runtime_preflight_includes_phase3j_core_fields() -> None:
     assert "inference_attempted" in qwen
     assert "inference_verified" in qwen
     assert "inference_exit_code" in qwen
+    assert "readiness_level" in qwen
     bounded = report["docker_open_interpreter"]
     assert "docker_binary_present" in bounded
     assert "docker_reachable" in bounded
@@ -217,6 +219,29 @@ def test_runtime_preflight_includes_phase3j_core_fields() -> None:
     assert "bounded_runtime_attempted" in bounded
     assert "bounded_runtime_verified" in bounded
     assert "bounded_runtime_exit_code" in bounded
+    assert "readiness_level" in bounded
+    assert "core_partial_bootstrap" in report
+
+
+def test_clear_core_partials_command(tmp_path: Path) -> None:
+    cmd = [sys.executable, "scripts/locked_stack.py", "clear-core-partials", "--output-dir", str(tmp_path)]
+    completed = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert completed.returncode == 0, completed.stderr
+    payload = json.loads(completed.stdout)
+    assert payload["command"] == "clear-core-partials"
+    bootstrap = payload["core_partial_bootstrap"]
+    assert bootstrap["assessment"] == "phase_3k_core_partials_bootstrap"
+    assert bootstrap["core_required_count"] == 3
+    assert "core_runtime_proven_count" in bootstrap
+    assert "core_partial_count" in bootstrap
+    assert "core_blocked_count" in bootstrap
+    lanes = {row["component_name"]: row for row in bootstrap["lanes"]}
+    assert "Lean 4 formal verifier" in lanes
+    assert "Qwen3-8B baseline worker" in lanes
+    assert "Docker/Open Interpreter bounded execution" in lanes
+    assert lanes["Lean 4 formal verifier"]["status"] in {"missing", "installed_but_unverified", "verified"}
+    assert "remediation_command" in lanes["Qwen3-8B baseline worker"]
+    assert lanes["Docker/Open Interpreter bounded execution"]["open_interpreter_policy_verified"] in {True, False}
 
 
 def test_mcp_lane_remains_advanced_non_blocking() -> None:

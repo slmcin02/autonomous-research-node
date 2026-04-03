@@ -1,6 +1,6 @@
 {
   "assessment": "phase_3h_free_mode_runtime_proof",
-  "runtime_proof_timestamp": "2026-04-03T16:28:17Z",
+  "runtime_proof_timestamp": "2026-04-03T17:54:34Z",
   "summary": {
     "runtime_proven": [
       "LangGraph orchestrator",
@@ -39,6 +39,7 @@
     "ready": false,
     "required_component_count": 14,
     "runtime_proven_required_count": 11,
+    "core_runtime_proven_count": 11,
     "core_partial_count": 3,
     "core_blocked_count": 0
   },

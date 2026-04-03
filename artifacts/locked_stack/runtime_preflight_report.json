@@ -2,10 +2,11 @@
   "lean4": {
     "binary_present": false,
     "toolchain_present": false,
-    "verification_mode": "binary_missing",
+    "verification_mode": "scaffold_generated_only",
     "verification_attempted": false,
     "verification_exit_code": null,
-    "next_action": "Install Lean 4 via elan, then rerun make elite-check.",
+    "readiness_level": "missing",
+    "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime.",
     "remediation_command": "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
   },
   "qwen3_8b": {
@@ -16,8 +17,9 @@
     "inference_attempted": false,
     "inference_verified": false,
     "inference_exit_code": null,
-    "next_action": "Install Ollama and pull qwen3:8b.",
-    "remediation_command": "curl -fsSL https://ollama.com/install.sh | sh && ollama pull qwen3:8b"
+    "readiness_level": "missing",
+    "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime.",
+    "remediation_command": "curl -fsSL https://ollama.com/install.sh | sh"
   },
   "mcp": {
     "local_runtime_surface_present": false,
@@ -34,9 +36,58 @@
     "bounded_runtime_verified": false,
     "bounded_runtime_exit_code": null,
     "open_interpreter_policy_verified": true,
-    "next_action": "Install Docker and ensure daemon is reachable.",
-    "remediation_command": "curl -fsSL https://get.docker.com | sh && docker info",
-    "diagnostic_error": ""
+    "readiness_level": "missing",
+    "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime.",
+    "remediation_command": "curl -fsSL https://get.docker.com | sh"
+  },
+  "core_partial_bootstrap": {
+    "assessment": "phase_3k_core_partials_bootstrap",
+    "lanes": [
+      {
+        "component_name": "Lean 4 formal verifier",
+        "status": "missing",
+        "readiness_level": "missing",
+        "binary_present": false,
+        "toolchain_present": false,
+        "verification_attempted": false,
+        "verification_exit_code": null,
+        "verification_mode": "scaffold_generated_only",
+        "next_action": "Install Lean 4 and rerun make validate-free-mode-runtime.",
+        "remediation_command": "curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh"
+      },
+      {
+        "component_name": "Qwen3-8B baseline worker",
+        "status": "missing",
+        "readiness_level": "missing",
+        "runtime_binary_present": false,
+        "runtime_service_reachable": false,
+        "selected_model_present": false,
+        "selected_model_name": "",
+        "inference_attempted": false,
+        "inference_verified": false,
+        "inference_exit_code": null,
+        "next_action": "Install Ollama (or configured local runtime) then rerun make validate-free-mode-runtime.",
+        "remediation_command": "curl -fsSL https://ollama.com/install.sh | sh"
+      },
+      {
+        "component_name": "Docker/Open Interpreter bounded execution",
+        "status": "missing",
+        "readiness_level": "missing",
+        "docker_binary_present": false,
+        "docker_reachable": false,
+        "docker_daemon_reachable": false,
+        "bounded_runtime_attempted": false,
+        "bounded_runtime_verified": false,
+        "bounded_runtime_exit_code": null,
+        "open_interpreter_policy_verified": true,
+        "next_action": "Install Docker CLI/Engine and rerun make validate-free-mode-runtime.",
+        "remediation_command": "curl -fsSL https://get.docker.com | sh"
+      }
+    ],
+    "core_required_count": 3,
+    "core_runtime_proven_count": 0,
+    "core_partial_count": 0,
+    "core_blocked_count": 3
   },
   "no_hidden_cloud_dependency": true,
   "paid_default_paths_disabled": true
