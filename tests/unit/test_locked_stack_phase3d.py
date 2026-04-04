@@ -149,15 +149,45 @@ def test_mcp_and_bounded_execution_honesty(monkeypatch) -> None:
 
 
 def test_doctor_and_quickstart_check_commands(tmp_path: Path) -> None:
-    for cmd_name in ("doctor", "quickstart-check", "start-here", "setup-check"):
+    for cmd_name in ("doctor", "quickstart-check", "start-here", "setup-check", "runtime-dashboard"):
         cmd = [sys.executable, "scripts/locked_stack.py", cmd_name, "--output-dir", str(tmp_path)]
         completed = subprocess.run(cmd, capture_output=True, text=True, check=False)
         assert completed.returncode == 0, completed.stderr
         payload = json.loads(completed.stdout)
         assert payload["command"] == cmd_name
-        assert "counts" in payload
+        if cmd_name in {"doctor", "quickstart-check", "start-here", "setup-check"}:
+            assert "counts" in payload
         if cmd_name in {"doctor", "quickstart-check", "start-here"}:
             assert "advanced_interoperability_readiness" in payload
+        if cmd_name == "runtime-dashboard":
+            assert "core_counts" in payload
+            assert payload["bootstrap_command"] == "make bootstrap-core-runtime"
+            assert payload["verify_command"] == "make verify-core-runtime"
+            assert set(payload["status_glossary"]) == {"missing", "installed_unverified", "verified"}
+            assert len(payload["core_lane_summaries"]) == 3
+
+
+def test_runtime_dashboard_lane_summaries_and_mcp_classification(tmp_path: Path) -> None:
+    completed = subprocess.run(
+        [sys.executable, "scripts/locked_stack.py", "runtime-dashboard", "--output-dir", str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stderr
+    payload = json.loads(completed.stdout)
+    summaries = {row["lane_key"]: row for row in payload["core_lane_summaries"]}
+    assert set(summaries) == {"lean4", "qwen3_8b", "docker_open_interpreter"}
+    for lane in summaries.values():
+        assert "bootstrap_script" in lane
+        assert "verify_script" in lane
+        assert "next_action" in lane
+        assert "remediation_command" in lane
+    assert payload["mcp_classification"] == {
+        "required_status": "advanced_optional",
+        "runtime_gate_classification": "advanced_non_blocking",
+        "blocks_core_readiness": False,
+    }
 
 
 def test_elite_and_real_runtime_commands(tmp_path: Path) -> None:
@@ -299,6 +329,7 @@ def test_bootstrap_and_verify_core_runtime_commands(tmp_path: Path) -> None:
     assert bootstrap_payload["command"] == "bootstrap-core-runtime"
     assert "core_counts" in bootstrap_payload
     assert len(bootstrap_payload["core_lanes"]) == 3
+    assert len(bootstrap_payload["core_lane_summaries"]) == 3
     assert any("bootstrap_script" in lane for lane in bootstrap_payload["core_lanes"])
 
     verify = subprocess.run(
@@ -312,4 +343,27 @@ def test_bootstrap_and_verify_core_runtime_commands(tmp_path: Path) -> None:
     assert verify_payload["command"] == "verify-core-runtime"
     assert "core_counts" in verify_payload
     assert "core_lane_status" in verify_payload
+    assert len(verify_payload["core_lane_summaries"]) == 3
     assert set(verify_payload["core_lane_status"]) == {"lean4", "qwen3_8b", "docker_open_interpreter"}
+
+
+def test_runtime_runbook_references_canonical_commands() -> None:
+    runbook = Path("docs/RUNTIME_BOOTSTRAP_RUNBOOK.md").read_text(encoding="utf-8")
+    for command in (
+        "make runtime-dashboard",
+        "make bootstrap-core-runtime",
+        "make verify-core-runtime",
+        "python scripts/bootstrap_lean4.py --yes",
+        "python scripts/bootstrap_qwen_ollama.py --yes",
+        "python scripts/bootstrap_docker_runtime.py --yes",
+        "python scripts/verify_lean_runtime.py --json",
+        "python scripts/verify_qwen_runtime.py --json",
+        "python scripts/verify_docker_runtime.py --json",
+    ):
+        assert command in runbook
+
+
+def test_makefile_includes_runtime_dashboard_target() -> None:
+    makefile = Path("Makefile").read_text(encoding="utf-8")
+    assert "runtime-dashboard:" in makefile
+    assert "python scripts/locked_stack.py runtime-dashboard" in makefile

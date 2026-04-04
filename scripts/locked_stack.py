@@ -69,6 +69,74 @@ def _load(path: Path) -> dict | list:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _core_lane_summaries(bootstrap: dict[str, object]) -> list[dict[str, object]]:
+    return [
+        {
+            "lane_key": lane.get("lane_key"),
+            "readiness_level": lane.get("readiness_level"),
+            "bootstrap_script": lane.get("bootstrap_script"),
+            "verify_script": lane.get("verify_script"),
+            "next_action": lane.get("next_action"),
+            "remediation_command": lane.get("remediation_command"),
+        }
+        for lane in bootstrap.get("lanes", [])
+        if isinstance(lane, dict)
+    ]
+
+
+def runtime_dashboard(output_dir: Path) -> int:
+    paths = generate(output_dir, with_probes=True)
+    free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+    bootstrap = build_core_partials_bootstrap_report()
+    core_readiness = free_mode.get("core_runtime_readiness", {})
+    lanes = {lane["lane_key"]: lane for lane in bootstrap["lanes"]}
+    core_honestly_runtime_proven = bool(
+        bootstrap["core_partial_count"] == 0
+        and bootstrap["core_blocked_count"] == 0
+        and free_mode.get("free_mode_runtime_proven_for_core_stack")
+    )
+    payload = {
+        "ok": True,
+        "command": "runtime-dashboard",
+        "artifacts_refreshed": {
+            "component_health_matrix": paths["component_health_matrix.json"],
+            "runtime_preflight_report": paths["runtime_preflight_report.json"],
+            "free_mode_runtime_proof": paths["free_mode_runtime_proof.json"],
+        },
+        "core_counts": {
+            "core_required_count": bootstrap["core_required_count"],
+            "core_runtime_proven_count": bootstrap["core_runtime_proven_count"],
+            "core_partial_count": bootstrap["core_partial_count"],
+            "core_blocked_count": bootstrap["core_blocked_count"],
+        },
+        "core_honestly_runtime_proven": core_honestly_runtime_proven,
+        "bootstrap_command": "make bootstrap-core-runtime",
+        "verify_command": "make verify-core-runtime",
+        "next_action": (
+            "make verify-core-runtime"
+            if bootstrap["core_partial_count"] == 0 and bootstrap["core_blocked_count"] == 0
+            else "make bootstrap-core-runtime"
+        ),
+        "status_glossary": {
+            "missing": "Required runtime dependency is not present.",
+            "installed_unverified": "Dependency appears installed but runtime proof has not passed.",
+            "verified": "Dependency is installed and runtime proof passed.",
+        },
+        "lean_status": lanes["lean4"]["readiness_level"],
+        "qwen_ollama_status": lanes["qwen3_8b"]["readiness_level"],
+        "docker_bounded_execution_status": lanes["docker_open_interpreter"]["readiness_level"],
+        "core_runtime_readiness": core_readiness,
+        "core_lane_summaries": _core_lane_summaries(bootstrap),
+        "mcp_classification": {
+            "required_status": "advanced_optional",
+            "runtime_gate_classification": "advanced_non_blocking",
+            "blocks_core_readiness": False,
+        },
+    }
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
 def inspect(report_name: str, output_dir: Path) -> int:
     path = output_dir / report_name
     if not path.exists():
@@ -170,6 +238,7 @@ def quickstart_check(output_dir: Path) -> int:
         "command": "quickstart-check",
         "operator_flow": [
             "make start-here",
+            "make runtime-dashboard",
             "make elite-check",
             "make bootstrap-core-runtime",
             "make verify-core-runtime",
@@ -221,6 +290,7 @@ def start_here(output_dir: Path) -> int:
             "optional_disabled": len(summary.get("optional_disabled", [])),
         },
         "next_actions": [
+            "make runtime-dashboard",
             "make elite-check",
             "make bootstrap-core-runtime",
             "make verify-core-runtime",
@@ -309,6 +379,7 @@ def bootstrap_core_runtime(output_dir: Path) -> int:
             "free_mode_runtime_proof": paths["free_mode_runtime_proof.json"],
         },
         "core_lanes": bootstrap["lanes"],
+        "core_lane_summaries": _core_lane_summaries(bootstrap),
         "core_counts": {
             "core_required_count": bootstrap["core_required_count"],
             "core_runtime_proven_count": bootstrap["core_runtime_proven_count"],
@@ -317,6 +388,7 @@ def bootstrap_core_runtime(output_dir: Path) -> int:
         },
         "operator_flow": [
             "make start-here",
+            "make runtime-dashboard",
             "make elite-check",
             "make bootstrap-core-runtime",
             "make verify-core-runtime",
@@ -327,7 +399,7 @@ def bootstrap_core_runtime(output_dir: Path) -> int:
         "next_action": (
             "make verify-core-runtime"
             if bootstrap["core_partial_count"] == 0 and bootstrap["core_blocked_count"] == 0
-            else "Run each lane bootstrap_script with --yes, then rerun make bootstrap-core-runtime."
+            else "Run each lane remediation_command, then rerun make bootstrap-core-runtime."
         ),
     }
     print(json.dumps(payload, indent=2))
@@ -380,6 +452,7 @@ def verify_core_runtime(output_dir: Path) -> int:
             "qwen3_8b": by_lane["qwen3_8b"]["readiness_level"],
             "docker_open_interpreter": by_lane["docker_open_interpreter"]["readiness_level"],
         },
+        "core_lane_summaries": _core_lane_summaries(bootstrap),
         "next_action": (
             "make validate-real-runtime"
             if bootstrap["core_partial_count"] == 0 and bootstrap["core_blocked_count"] == 0
@@ -412,6 +485,7 @@ def main() -> int:
             "clear-core-partials",
             "bootstrap-core-runtime",
             "verify-core-runtime",
+            "runtime-dashboard",
         ],
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_DIR))
@@ -554,6 +628,8 @@ def main() -> int:
         return bootstrap_core_runtime(output_dir)
     if args.command == "verify-core-runtime":
         return verify_core_runtime(output_dir)
+    if args.command == "runtime-dashboard":
+        return runtime_dashboard(output_dir)
     return 1
 
 
