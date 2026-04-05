@@ -1,0 +1,12 @@
+[Unit]
+Description=Autonomous Research Node machine-ready health check (optional)
+After=network-online.target arn-ollama-ensure.service arn-docker-ensure.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/autonomous-research-node
+ExecStart=/usr/bin/env bash -lc 'python scripts/locked_stack.py machine-ready --output-dir artifacts/locked_stack > artifacts/locked_stack/machine_ready_latest.json'
+
+[Install]
+WantedBy=multi-user.target

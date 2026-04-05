@@ -1,0 +1,14 @@
+[Unit]
+Description=Autonomous Research Node optional Ollama boot helper
+Documentation=https://github.com/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -lc 'if ! command -v ollama >/dev/null 2>&1; then echo "ollama_missing"; exit 0; fi; systemctl start ollama.service; systemctl is-active --quiet ollama.service'
+ExecStartPost=/bin/bash -lc 'if command -v ollama >/dev/null 2>&1; then ollama list >/dev/null 2>&1 || true; fi'
+
+[Install]
+WantedBy=multi-user.target

@@ -14,8 +14,9 @@ This is the canonical operator flow for **core research readiness**.
 2. `make runtime-dashboard`
 3. `make bootstrap-core-runtime`
 4. `make verify-core-runtime`
-5. `make validate-free-mode-runtime`
-6. `make validate-real-runtime`
+5. `make machine-ready`
+6. `RUN_ID=<run_id> make confidence-status`
+7. `RUN_ID=<run_id> make release-status`
 
 ## Bootstrap commands (manual, explicit)
 - Lean 4: `python scripts/bootstrap_lean4.py --yes`

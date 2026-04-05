@@ -99,5 +99,11 @@
     "core_blocked_count": 3
   },
   "no_hidden_cloud_dependency": true,
-  "paid_default_paths_disabled": true
+  "paid_default_paths_disabled": true,
+  "python_runtime_policy": {
+    "primary_supported_runtime": "3.13.x",
+    "supported_specifier": ">=3.13",
+    "audit_lane_runtime": "3.14.x",
+    "audit_lane_status": "experimental_non_blocking"
+  }
 }

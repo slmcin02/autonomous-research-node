@@ -1171,6 +1171,12 @@ def build_runtime_preflight_report() -> dict[str, Any]:
         "core_partial_bootstrap": core_bootstrap,
         "no_hidden_cloud_dependency": True,
         "paid_default_paths_disabled": True,
+        "python_runtime_policy": {
+            "primary_supported_runtime": "3.13.x",
+            "supported_specifier": ">=3.13",
+            "audit_lane_runtime": "3.14.x",
+            "audit_lane_status": "experimental_non_blocking",
+        },
     }
 
 
