@@ -293,7 +293,7 @@ def validate(output_dir: Path, with_probes: bool = False) -> int:
     bounded = _load(output_dir / "bounded_execution_contract_report.json")
     checks.append((bounded.get("unrestricted_execution_default") is False, "unrestricted execution must not be default"))
     free_mode = _load(output_dir / "free_mode_runtime_proof.json")
-    checks.append((free_mode.get("assessment") == "phase_3h_free_mode_runtime_proof", "free-mode runtime proof artifact present"))
+    checks.append((free_mode.get("assessment") == "free_mode_runtime_proof", "free-mode runtime proof artifact present"))
 
     payload = {
         "ok": all(ok for ok, _ in checks),

@@ -1,68 +1,18 @@
 # autonomous-research-node
 
-Local-first autonomous research node with separated planes:
-- Retrieval plane (LanceDB + lexical/rerank fallback)
-- Analytics plane (DuckDB)
-- Graph plane (Falkor adapter + Graphiti runtime HTTP adapter + explicit fallback)
-- Memory plane (Mem0 adapter + explicit fallback)
-- Causal plane (DoWhy/EconML + fallback estimators)
-- Observability plane (Langfuse + explicit noop fallback)
+Local-first autonomous research node with separated planes (retrieval, analytics, graph, memory, causal, observability) and explicit fallback adapters.
 
-Baseline assumptions remain:
-- **GPU baseline:** GTX 1080 8GB
-- **Local worker baseline:** Qwen3-8B
-- **Tool execution default:** Docker-bounded executor
-- **Open Interpreter:** optional and bounded
-- **Python baseline:** 3.13 (3.13.x is the primary supported runtime)
+## Start here (fast operator path)
 
-## Python version policy (wave update)
-
-- **Primary supported version:** Python **3.13**
-- **Project metadata:** `requires-python = ">=3.13"`
-- **CI default lanes:** Python **3.13**
-- **Python 3.14 lane:** non-blocking **audit/experimental** lane in CI (`python314-audit` job)
-- **Python 3.11:** no longer a supported baseline in this wave
-- **Python 3.14 status:** audit-only until lint + full tests + fallback validation and dependency classification report all pass without blockers/uncertainties.
-- **Contributor recommendation:** develop and validate on Python **3.13.x**; treat Python **3.14** results as promotion-readiness telemetry only.
-
-## Quickstart
-
-```bash
-python --version  # should report 3.13.x
-python -m pip install -e .[dev]
-make ingest
-make validate-any
-make smoke
-make dev
-```
-
-## Start here (operator UX)
-
-```bash
-# 1) Snapshot current operator state
-make start-here
-
-# 2) Elite environment preflight + exact remediation commands
-make elite-check
-
-# 3) Strongest honest local runtime verification for remaining partial lanes
-make validate-real-runtime
-
-# 4) Continue research with explicit confidence tiers
-RUN_ID=<run_id> make confidence-status
-
-# 5) Inspect release/readiness for this run
-RUN_ID=<run_id> make release-status
-```
-
-Answering key operator questions quickly:
-- **How do I start?** `make start-here`
-- **Is the repo healthy right now?** `make elite-check`
-- **Is free-first configured?** `make inspect-cost-governance`
-- **Is core free-mode runtime-proven?** `make validate-real-runtime` (or `make validate-free-mode-runtime`)
-- **What is still partial and what exact command fixes it?** `make elite-check` (reads `partial_lane_details` with `next_action` + `remediation_command`)
-- **What is proven vs strongly supported?** `RUN_ID=<run_id> make confidence-status`
-- **What should I run next?** Read each command's `next_action` field.
+- **Python policy:** Python **3.13.x** is primary; Python **3.14** is audit/experimental only.
+- **Install (baseline dev):** `python -m pip install -e .[dev]`
+- **Install (reproducible lock):** `make install-locked-dev`
+- **Core runtime path:**
+  1. `make start-here`
+  2. `make runtime-dashboard`
+  3. `make bootstrap-core-runtime`
+  4. `make verify-core-runtime`
+  5. `make machine-ready`
 
 ### Partial lane remediation cheat sheet (free-first defaults)
 
@@ -72,9 +22,24 @@ Answering key operator questions quickly:
 - Docker/Open Interpreter bounded execution: `curl -fsSL https://get.docker.com | sh && docker info`
 
 Notes:
-- These are local/runtime checks only; no hidden cloud dependency is introduced.
-- Optional paid paths remain disabled by default: Leanstral, Qwen3.5-9B, managed Langfuse SaaS.
-- MCP is preserved and continuously audited (`mcp_capability_manifest`, `mcp_tool_health_report`), but it is **non-blocking for core research readiness** until full protocol-runtime proof is available.
+- Optional paid paths remain disabled by default.
+- MCP remains `advanced_optional` + `advanced_non_blocking` and does **not** block core readiness.
+- Detailed bootstrap/machine runbooks and deeper wave history remain below and in `docs/`.
+
+## Reproducible environment locking (Python 3.13 primary)
+
+- Canonical lock approach: **pip-tools compiled lock files** under `requirements/`.
+- `requirements/py313-dev-lock.txt`: baseline dev lock for local work + CI-safe checks.
+- `requirements/py313-all-extras-lock.txt`: full optional-extras lock for self-hosted/full-stack validation.
+- Install commands:
+  - `make install-locked-dev`
+  - `make install-locked-full`
+
+> Keep Python 3.14 in audit/experimental lanes unless intentionally promoted in a future wave.
+
+## Full quickstart and operational detail
+
+For the full startup matrix (fallback/mixed/real), diagnostics, confidence tooling, release tooling, and runbooks, continue with the sections below.
 
 ## Operational runbook (bootstrap wave)
 

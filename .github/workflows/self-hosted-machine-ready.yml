@@ -1,0 +1,58 @@
+name: Self-Hosted Machine Ready Validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_suffix:
+        description: Optional suffix for uploaded artifact bundle
+        required: false
+        default: manual
+
+jobs:
+  target-machine-validation:
+    name: Validate target machine runtime lanes
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Install locked full environment (3.13 primary)
+        run: make install-locked-full
+
+      - name: Baseline snapshot
+        run: |
+          python --version | tee python-version.txt
+          make start-here | tee start-here.json
+          make runtime-dashboard | tee runtime-dashboard.json
+
+      - name: Bootstrap and verify core runtime lanes
+        run: |
+          make bootstrap-core-runtime | tee bootstrap-core-runtime.json
+          make verify-core-runtime | tee verify-core-runtime.json
+
+      - name: Machine-ready proof (honest pass/fail)
+        run: make machine-ready | tee machine-ready.json
+
+      - name: Validate real runtime envelope
+        run: make validate-real-runtime | tee validate-real-runtime.json
+
+      - name: Upload machine-ready evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-hosted-machine-ready-${{ github.event.inputs.artifact_suffix }}
+          path: |
+            python-version.txt
+            start-here.json
+            runtime-dashboard.json
+            bootstrap-core-runtime.json
+            verify-core-runtime.json
+            machine-ready.json
+            validate-real-runtime.json
+            artifacts/locked_stack/
