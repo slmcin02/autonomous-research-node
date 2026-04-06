@@ -1,4 +1,4 @@
-.PHONY: install dev test lint ingest smoke \
+.PHONY: install install-locked-dev install-locked-full dev test lint ingest smoke \
 	validate-fallback validate-real validate-any diagnostics diagnostics-fallback diagnostics-mixed diagnostics-real \
 	inspect-runtime inspect-fallback inspect-mixed inspect-real \
 	boot-fallback boot-mixed boot-real down-stack \
@@ -27,6 +27,13 @@
 
 install:
 	python -m pip install -e .[dev]
+
+
+install-locked-dev:
+	python -m pip install -c requirements/py313-dev-lock.txt -e .[dev]
+
+install-locked-full:
+	python -m pip install -c requirements/py313-all-extras-lock.txt -e .[dev,retrieval,graph,memory,causal,observability]
 
 dev:
 	uvicorn services.api.main:app --host 0.0.0.0 --port 8000 --reload

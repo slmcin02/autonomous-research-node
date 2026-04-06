@@ -1251,7 +1251,7 @@ def build_free_mode_runtime_proof(
         [name for name in by_status["blocked"] if component_required_status.get(name, "required") in CORE_REQUIRED_STATUSES]
     )
     return {
-        "assessment": "phase_3h_free_mode_runtime_proof",
+        "assessment": "free_mode_runtime_proof",
         "runtime_proof_timestamp": subprocess.getoutput("date -u +%Y-%m-%dT%H:%M:%SZ"),
         "summary": by_status,
         "required_component_count": len(required_components),

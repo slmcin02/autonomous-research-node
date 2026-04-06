@@ -37,7 +37,7 @@ def test_free_mode_runtime_proof_classifies_partial_honestly() -> None:
     matrix = build_component_health_matrix(probes)
     proof = build_free_mode_runtime_proof(probes, matrix)
 
-    assert proof["assessment"] == "phase_3h_free_mode_runtime_proof"
+    assert proof["assessment"] == "free_mode_runtime_proof"
     assert "Lean 4 formal verifier" in proof["summary"]["probe_partial"]
     assert "Qwen3-8B baseline worker" in proof["summary"]["probe_partial"]
     assert "MCP tool interface layer" in proof["summary"]["probe_partial"]

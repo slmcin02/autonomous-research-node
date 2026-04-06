@@ -1,0 +1,499 @@
+# Python 3.13 lock target for autonomous-research-node.
+# Canonical lock approach: pip-tools compiled constraints.
+# Refresh on Python 3.13.x with:
+#   pip-compile --extra=dev --extra=retrieval --extra=graph --extra=memory --extra=causal --extra=observability --output-file=requirements/py313-all-extras-lock.txt pyproject.toml
+annotated-doc==0.0.4
+    # via
+    #   fastapi
+    #   typer
+annotated-types==0.7.0
+    # via pydantic
+anyio==4.13.0
+    # via
+    #   httpx
+    #   openai
+    #   starlette
+async-timeout==5.0.1
+    # via redis
+backoff==2.2.1
+    # via
+    #   langfuse
+    #   posthog
+backports-asyncio-runner==1.2.0
+    # via pytest-asyncio
+causal-learn==0.1.4.5
+    # via dowhy
+certifi==2026.2.25
+    # via
+    #   httpcore
+    #   httpx
+    #   requests
+cffi==2.0.0
+    # via clarabel
+charset-normalizer==3.4.7
+    # via requests
+clarabel==0.11.1
+    # via cvxpy
+click==8.3.2
+    # via
+    #   typer
+    #   uvicorn
+cloudpickle==3.1.2
+    # via shap
+contourpy==1.3.2
+    # via matplotlib
+cuda-bindings==13.2.0
+    # via torch
+cuda-pathfinder==1.5.1
+    # via cuda-bindings
+cuda-toolkit[cublas,cudart,cufft,cufile,cupti,curand,cusolver,cusparse,nvjitlink,nvrtc,nvtx]==13.0.2
+    # via torch
+cvxpy==1.7.5
+    # via dowhy
+cycler==0.12.1
+    # via matplotlib
+cython==3.2.4
+    # via dowhy
+deprecation==2.1.0
+    # via lancedb
+distro==1.9.0
+    # via
+    #   openai
+    #   posthog
+dowhy==0.14
+    # via autonomous-research-node (pyproject.toml)
+duckdb==1.5.1
+    # via autonomous-research-node (pyproject.toml)
+econml==0.16.0
+    # via autonomous-research-node (pyproject.toml)
+exceptiongroup==1.3.1
+    # via
+    #   anyio
+    #   pytest
+fastapi==0.135.3
+    # via autonomous-research-node (pyproject.toml)
+filelock==3.25.2
+    # via
+    #   huggingface-hub
+    #   torch
+fonttools==4.62.1
+    # via matplotlib
+fsspec==2026.3.0
+    # via
+    #   huggingface-hub
+    #   torch
+googleapis-common-protos==1.74.0
+    # via opentelemetry-exporter-otlp-proto-http
+graphviz==0.21
+    # via causal-learn
+greenlet==3.3.2
+    # via sqlalchemy
+grpcio==1.80.0
+    # via qdrant-client
+h11==0.16.0
+    # via
+    #   httpcore
+    #   uvicorn
+h2==4.3.0
+    # via httpx
+hf-xet==1.4.3
+    # via huggingface-hub
+hpack==4.1.0
+    # via h2
+httpcore==1.0.9
+    # via httpx
+httpx[http2]==0.28.1
+    # via
+    #   autonomous-research-node (pyproject.toml)
+    #   huggingface-hub
+    #   langfuse
+    #   openai
+    #   qdrant-client
+huggingface-hub==1.9.0
+    # via
+    #   sentence-transformers
+    #   tokenizers
+    #   transformers
+hyperframe==6.1.0
+    # via h2
+idna==3.11
+    # via
+    #   anyio
+    #   httpx
+    #   requests
+importlib-metadata==8.7.1
+    # via opentelemetry-api
+iniconfig==2.3.0
+    # via pytest
+jinja2==3.1.6
+    # via
+    #   osqp
+    #   torch
+jiter==0.13.0
+    # via openai
+joblib==1.5.3
+    # via
+    #   dowhy
+    #   econml
+    #   osqp
+    #   scikit-learn
+kiwisolver==1.5.0
+    # via matplotlib
+lance-namespace==0.6.1
+    # via lancedb
+lance-namespace-urllib3-client==0.6.1
+    # via lance-namespace
+lancedb==0.30.2
+    # via autonomous-research-node (pyproject.toml)
+langfuse==4.0.6
+    # via autonomous-research-node (pyproject.toml)
+lightgbm==4.6.0
+    # via econml
+llvmlite==0.47.0
+    # via numba
+markdown-it-py==4.0.0
+    # via rich
+markupsafe==3.0.3
+    # via jinja2
+matplotlib==3.10.8
+    # via causal-learn
+mdurl==0.1.2
+    # via markdown-it-py
+mem0ai==1.0.10
+    # via autonomous-research-node (pyproject.toml)
+momentchi2==0.1.8
+    # via causal-learn
+mpmath==1.3.0
+    # via sympy
+networkx==3.4.2
+    # via
+    #   causal-learn
+    #   dowhy
+    #   torch
+numba==0.65.0
+    # via
+    #   dowhy
+    #   shap
+    #   sparse
+numpy==2.2.6
+    # via
+    #   causal-learn
+    #   clarabel
+    #   contourpy
+    #   cvxpy
+    #   dowhy
+    #   econml
+    #   lancedb
+    #   lightgbm
+    #   matplotlib
+    #   momentchi2
+    #   numba
+    #   osqp
+    #   pandas
+    #   patsy
+    #   qdrant-client
+    #   scikit-learn
+    #   scipy
+    #   scs
+    #   sentence-transformers
+    #   shap
+    #   sparse
+    #   statsmodels
+    #   transformers
+nvidia-cublas==13.1.0.3
+    # via
+    #   cuda-toolkit
+    #   nvidia-cudnn-cu13
+    #   nvidia-cusolver
+nvidia-cuda-cupti==13.0.85
+    # via cuda-toolkit
+nvidia-cuda-nvrtc==13.0.88
+    # via cuda-toolkit
+nvidia-cuda-runtime==13.0.96
+    # via cuda-toolkit
+nvidia-cudnn-cu13==9.19.0.56
+    # via torch
+nvidia-cufft==12.0.0.61
+    # via cuda-toolkit
+nvidia-cufile==1.15.1.6
+    # via cuda-toolkit
+nvidia-curand==10.4.0.35
+    # via cuda-toolkit
+nvidia-cusolver==12.0.4.66
+    # via cuda-toolkit
+nvidia-cusparse==12.6.3.3
+    # via
+    #   cuda-toolkit
+    #   nvidia-cusolver
+nvidia-cusparselt-cu13==0.8.0
+    # via torch
+nvidia-nccl-cu13==2.28.9
+    # via torch
+nvidia-nvjitlink==13.0.88
+    # via
+    #   cuda-toolkit
+    #   nvidia-cufft
+    #   nvidia-cusolver
+    #   nvidia-cusparse
+nvidia-nvshmem-cu13==3.4.5
+    # via torch
+nvidia-nvtx==13.0.85
+    # via cuda-toolkit
+openai==2.30.0
+    # via
+    #   autonomous-research-node (pyproject.toml)
+    #   mem0ai
+opentelemetry-api==1.40.0
+    # via
+    #   langfuse
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-otlp-proto-common==1.40.0
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-http==1.40.0
+    # via langfuse
+opentelemetry-proto==1.40.0
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.40.0
+    # via
+    #   langfuse
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-semantic-conventions==0.61b0
+    # via opentelemetry-sdk
+osqp==1.1.1
+    # via cvxpy
+overrides==7.7.0
+    # via lancedb
+packaging==26.0
+    # via
+    #   deprecation
+    #   econml
+    #   huggingface-hub
+    #   lancedb
+    #   langfuse
+    #   matplotlib
+    #   pytest
+    #   shap
+    #   statsmodels
+    #   transformers
+pandas==2.3.3
+    # via
+    #   autonomous-research-node (pyproject.toml)
+    #   causal-learn
+    #   dowhy
+    #   econml
+    #   shap
+    #   statsmodels
+patsy==1.0.2
+    # via statsmodels
+pillow==12.2.0
+    # via matplotlib
+pluggy==1.6.0
+    # via pytest
+portalocker==3.2.0
+    # via qdrant-client
+posthog==7.9.12
+    # via mem0ai
+protobuf==6.33.6
+    # via
+    #   googleapis-common-protos
+    #   mem0ai
+    #   opentelemetry-proto
+    #   qdrant-client
+pyarrow==23.0.1
+    # via
+    #   autonomous-research-node (pyproject.toml)
+    #   lancedb
+pycparser==3.0
+    # via cffi
+pydantic==2.12.5
+    # via
+    #   autonomous-research-node (pyproject.toml)
+    #   fastapi
+    #   lance-namespace-urllib3-client
+    #   lancedb
+    #   langfuse
+    #   mem0ai
+    #   openai
+    #   pydantic-settings
+    #   qdrant-client
+pydantic-core==2.41.5
+    # via pydantic
+pydantic-settings==2.13.1
+    # via autonomous-research-node (pyproject.toml)
+pydot==4.0.1
+    # via causal-learn
+pygments==2.20.0
+    # via
+    #   pytest
+    #   rich
+pyparsing==3.3.2
+    # via
+    #   matplotlib
+    #   pydot
+pytest==9.0.2
+    # via
+    #   autonomous-research-node (pyproject.toml)
+    #   pytest-asyncio
+pytest-asyncio==1.3.0
+    # via autonomous-research-node (pyproject.toml)
+python-dateutil==2.9.0.post0
+    # via
+    #   autonomous-research-node (pyproject.toml)
+    #   lance-namespace-urllib3-client
+    #   matplotlib
+    #   pandas
+    #   posthog
+python-dotenv==1.2.2
+    # via pydantic-settings
+pytz==2026.1.post1
+    # via
+    #   mem0ai
+    #   pandas
+pyyaml==6.0.3
+    # via
+    #   huggingface-hub
+    #   transformers
+qdrant-client==1.17.1
+    # via mem0ai
+redis==7.4.0
+    # via autonomous-research-node (pyproject.toml)
+regex==2026.4.4
+    # via transformers
+requests==2.33.1
+    # via
+    #   opentelemetry-exporter-otlp-proto-http
+    #   posthog
+rich==14.3.3
+    # via typer
+ruff==0.15.9
+    # via autonomous-research-node (pyproject.toml)
+safetensors==0.7.0
+    # via transformers
+scikit-learn==1.6.1
+    # via
+    #   causal-learn
+    #   dowhy
+    #   econml
+    #   sentence-transformers
+    #   shap
+scipy==1.15.3
+    # via
+    #   causal-learn
+    #   clarabel
+    #   cvxpy
+    #   dowhy
+    #   econml
+    #   lightgbm
+    #   momentchi2
+    #   osqp
+    #   scikit-learn
+    #   scs
+    #   sentence-transformers
+    #   shap
+    #   statsmodels
+scs==3.2.11
+    # via cvxpy
+sentence-transformers==5.3.0
+    # via autonomous-research-node (pyproject.toml)
+shap==0.48.0
+    # via econml
+shellingham==1.5.4
+    # via typer
+six==1.17.0
+    # via
+    #   posthog
+    #   python-dateutil
+slicer==0.0.8
+    # via shap
+sniffio==1.3.1
+    # via openai
+sparse==0.17.0
+    # via econml
+sqlalchemy==2.0.49
+    # via mem0ai
+starlette==1.0.0
+    # via fastapi
+statsmodels==0.14.6
+    # via
+    #   causal-learn
+    #   dowhy
+    #   econml
+sympy==1.14.0
+    # via
+    #   dowhy
+    #   torch
+threadpoolctl==3.6.0
+    # via scikit-learn
+tokenizers==0.22.2
+    # via transformers
+tomli==2.4.1
+    # via pytest
+torch==2.11.0
+    # via sentence-transformers
+tqdm==4.67.3
+    # via
+    #   causal-learn
+    #   dowhy
+    #   huggingface-hub
+    #   lancedb
+    #   openai
+    #   sentence-transformers
+    #   shap
+    #   transformers
+transformers==5.5.0
+    # via sentence-transformers
+triton==3.6.0
+    # via torch
+typer==0.24.1
+    # via
+    #   huggingface-hub
+    #   transformers
+typing-extensions==4.15.0
+    # via
+    #   anyio
+    #   exceptiongroup
+    #   fastapi
+    #   grpcio
+    #   huggingface-hub
+    #   lance-namespace-urllib3-client
+    #   openai
+    #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+    #   posthog
+    #   pydantic
+    #   pydantic-core
+    #   pytest-asyncio
+    #   sentence-transformers
+    #   shap
+    #   sqlalchemy
+    #   starlette
+    #   torch
+    #   typing-inspection
+    #   uvicorn
+typing-inspection==0.4.2
+    # via
+    #   fastapi
+    #   pydantic
+    #   pydantic-settings
+tzdata==2026.1
+    # via pandas
+urllib3==2.6.3
+    # via
+    #   lance-namespace-urllib3-client
+    #   qdrant-client
+    #   requests
+uvicorn==0.43.0
+    # via autonomous-research-node (pyproject.toml)
+wrapt==1.17.3
+    # via langfuse
+zipp==3.23.0
+    # via importlib-metadata
+
+# The following packages are considered to be unsafe in a requirements file:
+# setuptools
