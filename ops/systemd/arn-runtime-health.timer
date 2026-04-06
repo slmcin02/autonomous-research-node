@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic machine-ready health checks for Autonomous Research Node (optional)
+
+[Timer]
+OnBootSec=5m
+OnUnitActiveSec=30m
+Persistent=true
+Unit=arn-runtime-health.service
+
+[Install]
+WantedBy=timers.target

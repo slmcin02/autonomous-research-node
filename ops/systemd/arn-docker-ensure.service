@@ -1,0 +1,12 @@
+[Unit]
+Description=Autonomous Research Node optional Docker boot helper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -lc 'if ! command -v docker >/dev/null 2>&1; then echo "docker_missing"; exit 0; fi; systemctl start docker.service; docker info >/dev/null'
+
+[Install]
+WantedBy=multi-user.target

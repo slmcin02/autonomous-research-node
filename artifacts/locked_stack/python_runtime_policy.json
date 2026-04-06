@@ -1,0 +1,7 @@
+{
+  "primary_supported_runtime": "3.13.x",
+  "supported_specifier": ">=3.13",
+  "audit_lane_runtime": "3.14.x",
+  "audit_lane_status": "experimental_non_blocking",
+  "promotion_policy": "3.14 remains audit/experimental until intentionally promoted with full validation."
+}

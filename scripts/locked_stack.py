@@ -25,6 +25,13 @@ from services.stack_contract import (
 )
 
 DEFAULT_DIR = Path("artifacts") / "locked_stack"
+PYTHON_RUNTIME_POLICY = {
+    "primary_supported_runtime": "3.13.x",
+    "supported_specifier": ">=3.13",
+    "audit_lane_runtime": "3.14.x",
+    "audit_lane_status": "experimental_non_blocking",
+    "promotion_policy": "3.14 remains audit/experimental until intentionally promoted with full validation.",
+}
 
 
 def _write(name: str, payload: list[dict] | dict, output_dir: Path) -> Path:
@@ -61,8 +68,21 @@ def generate(output_dir: Path, with_probes: bool = False) -> dict[str, str]:
             build_free_mode_runtime_proof(probes, component_health),
             output_dir,
         ),
+        "python_runtime_policy.json": _write("python_runtime_policy.json", PYTHON_RUNTIME_POLICY, output_dir),
     }
     return {name: str(path) for name, path in paths.items()}
+
+
+def _operator_flow() -> list[str]:
+    return [
+        "make start-here",
+        "make runtime-dashboard",
+        "make bootstrap-core-runtime",
+        "make verify-core-runtime",
+        "make machine-ready",
+        "RUN_ID=<run_id> make confidence-status",
+        "RUN_ID=<run_id> make release-status",
+    ]
 
 
 def _load(path: Path) -> dict | list:
@@ -132,9 +152,100 @@ def runtime_dashboard(output_dir: Path) -> int:
             "runtime_gate_classification": "advanced_non_blocking",
             "blocks_core_readiness": False,
         },
+        "python_runtime_policy": PYTHON_RUNTIME_POLICY,
     }
     print(json.dumps(payload, indent=2))
     return 0
+
+
+def machine_ready(output_dir: Path) -> int:
+    verify_commands = [
+        ("lean4", [sys.executable, "scripts/verify_lean_runtime.py", "--json"]),
+        ("qwen3_8b", [sys.executable, "scripts/verify_qwen_runtime.py", "--json"]),
+        ("docker_open_interpreter", [sys.executable, "scripts/verify_docker_runtime.py", "--json"]),
+    ]
+    verify_results: list[dict[str, object]] = []
+    for lane, cmd in verify_commands:
+        completed = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        parsed: dict[str, object]
+        try:
+            parsed = json.loads(completed.stdout) if completed.stdout.strip() else {}
+        except json.JSONDecodeError:
+            parsed = {"lane": lane, "ok": False, "status": "failed", "summary": "invalid_json_output"}
+        verify_results.append(
+            {
+                "lane": lane,
+                "command": " ".join(cmd),
+                "returncode": completed.returncode,
+                "result": parsed,
+            }
+        )
+
+    paths = generate(output_dir, with_probes=True)
+    bootstrap = build_core_partials_bootstrap_report()
+    lanes = {lane["lane_key"]: lane for lane in bootstrap["lanes"]}
+    free_mode = _load(output_dir / "free_mode_runtime_proof.json")
+    runtime_preflight = _load(output_dir / "runtime_preflight_report.json")
+    status_map = {
+        "verified": "verified",
+        "missing": "missing",
+        "installed_unreachable": "installed_unverified",
+        "installed_unverified": "installed_unverified",
+    }
+
+    lane_status = {
+        lane_key: {
+            "status": status_map.get(lane["readiness_level"], "installed_unverified"),
+            "raw_readiness_level": lane["readiness_level"],
+            "next_action": lane.get("next_action"),
+            "remediation_command": lane.get("remediation_command"),
+        }
+        for lane_key, lane in lanes.items()
+    }
+    core_runtime_proven = bool(
+        bootstrap["core_partial_count"] == 0
+        and bootstrap["core_blocked_count"] == 0
+        and free_mode.get("free_mode_runtime_proven_for_core_stack")
+    )
+    payload = {
+        "ok": core_runtime_proven,
+        "command": "machine-ready",
+        "operator_flow": _operator_flow(),
+        "status_glossary": {
+            "missing": "Runtime dependency absent.",
+            "installed_unverified": "Dependency is installed/reachable but local runtime proof has not passed.",
+            "verified": "Dependency is installed/reachable and local runtime proof passed.",
+        },
+        "lane_status": lane_status,
+        "lane_verify_results": verify_results,
+        "core_honestly_runtime_proven": core_runtime_proven,
+        "core_counts": {
+            "core_required_count": bootstrap["core_required_count"],
+            "core_runtime_proven_count": bootstrap["core_runtime_proven_count"],
+            "core_partial_count": bootstrap["core_partial_count"],
+            "core_blocked_count": bootstrap["core_blocked_count"],
+        },
+        "runtime_preflight": runtime_preflight,
+        "python_runtime_policy": PYTHON_RUNTIME_POLICY,
+        "mcp_classification": {
+            "required_status": "advanced_optional",
+            "runtime_gate_classification": "advanced_non_blocking",
+            "blocks_core_readiness": False,
+        },
+        "systemd_helpers": {
+            "optional_recommended_for_persistent_machine": True,
+            "install_command": "make install-systemd-helpers",
+            "runbook": "docs/MACHINE_READY_RUNBOOK.md",
+        },
+        "artifacts_refreshed": {
+            "runtime_preflight_report": paths["runtime_preflight_report.json"],
+            "free_mode_runtime_proof": paths["free_mode_runtime_proof.json"],
+            "component_health_matrix": paths["component_health_matrix.json"],
+            "python_runtime_policy": paths["python_runtime_policy.json"],
+        },
+    }
+    print(json.dumps(payload, indent=2))
+    return 0 if core_runtime_proven else 1
 
 
 def inspect(report_name: str, output_dir: Path) -> int:
@@ -236,16 +347,7 @@ def quickstart_check(output_dir: Path) -> int:
     payload = {
         "ok": True,
         "command": "quickstart-check",
-        "operator_flow": [
-            "make start-here",
-            "make runtime-dashboard",
-            "make elite-check",
-            "make bootstrap-core-runtime",
-            "make verify-core-runtime",
-            "make validate-real-runtime",
-            "RUN_ID=<run_id> make confidence-status",
-            "RUN_ID=<run_id> make release-status",
-        ],
+        "operator_flow": _operator_flow(),
         "counts": {
             "healthy": len(summary.get("runtime_proven", [])),
             "partial": len(summary.get("probe_partial", [])),
@@ -256,6 +358,7 @@ def quickstart_check(output_dir: Path) -> int:
         "core_runtime_readiness": free_mode.get("core_runtime_readiness", {}),
         "advanced_interoperability_readiness": advanced_readiness,
         "mcp_role": "advanced interoperability lane (non-blocking)",
+        "python_runtime_policy": PYTHON_RUNTIME_POLICY,
         "partial_lane_details": free_mode.get("partial_lane_details", []),
         "next_action": (
             "RUN_ID=<run_id> make release-status"
@@ -289,18 +392,11 @@ def start_here(output_dir: Path) -> int:
             "blocked": len(summary.get("blocked", [])),
             "optional_disabled": len(summary.get("optional_disabled", [])),
         },
-        "next_actions": [
-            "make runtime-dashboard",
-            "make elite-check",
-            "make bootstrap-core-runtime",
-            "make verify-core-runtime",
-            "make validate-real-runtime",
-            "RUN_ID=<run_id> make confidence-status",
-            "RUN_ID=<run_id> make release-status",
-        ],
+        "next_actions": _operator_flow()[1:],
         "partial_lane_details": free_mode.get("partial_lane_details", []),
         "core_runtime_readiness": free_mode.get("core_runtime_readiness", {}),
         "advanced_interoperability_readiness": advanced_readiness,
+        "python_runtime_policy": PYTHON_RUNTIME_POLICY,
     }
     print(json.dumps(payload, indent=2))
     return 0
@@ -326,6 +422,7 @@ def setup_check(output_dir: Path) -> int:
         "partial_lane_details": partial_lane_details,
         "core_partial_lane_details": core_partial_lane_details,
         "advanced_interoperability_readiness": free_mode.get("advanced_interoperability_readiness", {}),
+        "python_runtime_policy": PYTHON_RUNTIME_POLICY,
         "next_action": (
             "make validate-free-mode-runtime"
             if not core_partial_lane_details
@@ -386,21 +483,13 @@ def bootstrap_core_runtime(output_dir: Path) -> int:
             "core_partial_count": bootstrap["core_partial_count"],
             "core_blocked_count": bootstrap["core_blocked_count"],
         },
-        "operator_flow": [
-            "make start-here",
-            "make runtime-dashboard",
-            "make elite-check",
-            "make bootstrap-core-runtime",
-            "make verify-core-runtime",
-            "make validate-real-runtime",
-            "RUN_ID=<run_id> make confidence-status",
-            "RUN_ID=<run_id> make release-status",
-        ],
+        "operator_flow": _operator_flow(),
         "next_action": (
-            "make verify-core-runtime"
+            "make machine-ready"
             if bootstrap["core_partial_count"] == 0 and bootstrap["core_blocked_count"] == 0
             else "Run each lane remediation_command, then rerun make bootstrap-core-runtime."
         ),
+        "python_runtime_policy": PYTHON_RUNTIME_POLICY,
     }
     print(json.dumps(payload, indent=2))
     return 0
@@ -454,10 +543,11 @@ def verify_core_runtime(output_dir: Path) -> int:
         },
         "core_lane_summaries": _core_lane_summaries(bootstrap),
         "next_action": (
-            "make validate-real-runtime"
+            "make machine-ready"
             if bootstrap["core_partial_count"] == 0 and bootstrap["core_blocked_count"] == 0
             else "Run make bootstrap-core-runtime and execute each lane remediation_command."
         ),
+        "python_runtime_policy": PYTHON_RUNTIME_POLICY,
     }
     print(json.dumps(payload, indent=2))
     return 0 if payload["ok"] else 1
@@ -486,6 +576,7 @@ def main() -> int:
             "bootstrap-core-runtime",
             "verify-core-runtime",
             "runtime-dashboard",
+            "machine-ready",
         ],
     )
     parser.add_argument("--output-dir", default=str(DEFAULT_DIR))
@@ -630,6 +721,8 @@ def main() -> int:
         return verify_core_runtime(output_dir)
     if args.command == "runtime-dashboard":
         return runtime_dashboard(output_dir)
+    if args.command == "machine-ready":
+        return machine_ready(output_dir)
     return 1
 
 
