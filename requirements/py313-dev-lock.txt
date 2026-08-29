@@ -55,7 +55,7 @@ pydantic-settings==2.13.1
     # via autonomous-research-node (pyproject.toml)
 pygments==2.20.0
     # via pytest
-pytest==9.0.2
+pytest==9.0.3
     # via
     #   autonomous-research-node (pyproject.toml)
     #   pytest-asyncio
