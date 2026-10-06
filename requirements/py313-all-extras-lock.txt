@@ -397,7 +397,7 @@ scipy==1.15.3
     #   statsmodels
 scs==3.2.11
     # via cvxpy
-sentence-transformers==5.3.0
+sentence-transformers==5.6.0
     # via autonomous-research-node (pyproject.toml)
 shap==0.48.0
     # via econml
