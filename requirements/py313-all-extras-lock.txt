@@ -23,7 +23,7 @@ backports-asyncio-runner==1.2.0
     # via pytest-asyncio
 causal-learn==0.1.4.5
     # via dowhy
-certifi==2026.2.25
+certifi==2026.10.19
     # via
     #   httpcore
     #   httpx
