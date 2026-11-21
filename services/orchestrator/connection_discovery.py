@@ -125,14 +125,25 @@ VALID_PREDICATES = frozenset(get_args(Predicate))
 def _eligible(record: EvidenceRecord, cutoff: datetime) -> tuple[bool, str]:
     if record.revoked:
         return False, "stale"
-    if record.valid_until_utc is not None and parse_utc(record.valid_until_utc) < cutoff:
-        return False, "stale"
-    if record.valid_from_utc is not None and parse_utc(record.valid_from_utc) > cutoff:
-        return False, "future"
     if record.published_utc is None or record.captured_utc is None:
         return False, "unverified"
-    if parse_utc(record.published_utc) > cutoff or parse_utc(record.captured_utc) > cutoff:
+    try:
+        published = parse_utc(record.published_utc)
+        captured = parse_utc(record.captured_utc)
+        valid_from = parse_utc(record.valid_from_utc) if record.valid_from_utc is not None else None
+        valid_until = parse_utc(record.valid_until_utc) if record.valid_until_utc is not None else None
+    except (ValueError, TypeError):
+        return False, "unverified"
+    if valid_from is not None and valid_until is not None and valid_from > valid_until:
+        return False, "unverified"
+    if valid_until is not None and valid_until < cutoff:
+        return False, "stale"
+    if valid_from is not None and valid_from > cutoff:
         return False, "future"
+    if published > cutoff or captured > cutoff:
+        return False, "future"
+    if captured < published:
+        return False, "unverified"
     if not record.evidence_id or not record.source_uri or not record.source_span_id:
         return False, "unverified"
     if not record.independently_adjudicated or _family(record) is None:
@@ -272,18 +283,33 @@ def build_connection_candidates(
         e.evidence_id: e for e in evidence
         if e.project_id in allowed_projects and _eligible(e, cutoff)[0]
     }
+    # Refuse conflicting identifiers before building any candidate paths.
+    seen_edges: dict[str, ConnectionEdge] = {}
+    for edge in edges:
+        if not edge.edge_id:
+            continue
+        previous = seen_edges.get(edge.edge_id)
+        if previous is not None and previous != edge:
+            return []
+        seen_edges[edge.edge_id] = edge
+
     adjacency: dict[tuple[str, str], list[ConnectionEdge]] = defaultdict(list)
     deg: Counter[tuple[str, str]] = Counter()
-    for edge in edges:
+    for edge in seen_edges.values():
         if edge.revoked or not edge.edge_id or not edge.subject_id or not edge.object_id:
             continue
         if edge.predicate not in VALID_PREDICATES:
             continue
         if edge.subject_id == edge.object_id:
             continue
-        if parse_utc(edge.created_utc) > cutoff:
+        try:
+            created = parse_utc(edge.created_utc)
+            valid_until = parse_utc(edge.valid_until_utc) if edge.valid_until_utc else None
+        except (ValueError, TypeError):
             continue
-        if edge.valid_until_utc and parse_utc(edge.valid_until_utc) < cutoff:
+        if created > cutoff or (valid_until is not None and valid_until < cutoff):
+            continue
+        if valid_until is not None and valid_until < created:
             continue
         ids = set(edge.evidence_ids)
         if not ids or not ids.issubset(reviewed):
