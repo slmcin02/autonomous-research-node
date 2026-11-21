@@ -1,10 +1,10 @@
 from services.api.deps import orchestrator, run_store
 from services.orchestrator.state import RunRequest, RunState
-from services.storage.provenance import stable_id
+from services.storage.provenance import new_run_id
 
 
 def create_run(req: RunRequest) -> dict:
-    run_id = stable_id("run", req.query + (req.project_id or ""))
+    run_id = new_run_id()
     continuation_source_run_id = req.continue_from_run_id or (req.prior_run_ids[0] if req.prior_run_ids else None)
     state = RunState(
         run_id=run_id,
