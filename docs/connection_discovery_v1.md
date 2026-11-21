@@ -46,3 +46,13 @@ The portable source wrapper is `tools/Invoke-ConnectionDiscovery.ps1`; the synth
 The accompanying Python `services.orchestrator.connection_discovery_runner` accepts only strict JSON on standard input (max 512 KiB), rejects duplicate keys, unknown fields, invalid types, oversized budgets, and foreign project data; it emits a deterministic SHA-256 input receipt and *provisional* connection/experiment proposals. No model or truth probability is promoted.
 
 Local isolated qualification included Python 3.13.15, 3.14.7 and the separately installed Python 3.15.0rc3 on the MSI; **3.15.0rc3 is not the latest final Python 3.15.2**. Production integration, historical-source provenance, effective user authorization, durable audit receipts, continuous source ingestion, full repository CI and rollback/cold-boot acceptance are not yet certified.
+
+## Legacy retrieval compatibility adapter
+
+`services/orchestrator/connection_source_adapter.py` provides a **pure, read-only, fail-closed projection** of the current Research Node `evidence_package` shape. Historical retrieval packets lack independent original-publication lineage and claim-level review receipts; they are quarantined by default.
+
+The adapter requires a separately trusted `ReviewReceipt` matching each evidence ID, original source ID, project, source span, primary origin, family, publication/capture/review timestamps, and independently adjudicated stance. The trusted receipt-ID set must come from the existing authorized review/approval registry, **not** the untrusted retrieval packet itself. It does not authenticate that registry; its caller must do so.
+
+A low-ranked retrieved article, an irrelevant passage, or a snippet containing negation cannot independently create positive or negative claim evidence. Tests specifically preserve `MENTION` despite retrieval score `0.01` and the word “No”. No graph edges are inferred from the existing run-to-evidence `supported_by` trace.
+
+**Installation is not yet production integration.** The adapter does not load canonical review receipts from the live Rabbit/Research Node stores, schedule source collection, persist findings, or modify the existing adjudication pipeline. These remain separate work and acceptance gates.
