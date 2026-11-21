@@ -91,3 +91,30 @@ def test_unknown_graph_predicate_fails_closed() -> None:
         edge(edge_id="l2", subject_id="star-B", object_id="site-C"),
     ]
     assert build_connection_candidates([sample()], edges, as_of_utc=NOW, allowed_projects=SCOPE) == []
+
+
+def test_independent_relation_types_are_not_silently_collapsed() -> None:
+    relationships = [
+        edge(edge_id="a", predicate="MENTIONS"),
+        edge(
+            edge_id="b", subject_id="star-B", object_id="site-C",
+            predicate="GEOGRAPHICALLY_NEAR",
+        ),
+        edge(edge_id="c", predicate="POSSIBLY_SAME_ENTITY"),
+        edge(
+            edge_id="d", subject_id="star-B", object_id="site-C",
+            predicate="SEMANTICALLY_SIMILAR",
+        ),
+    ]
+    candidates = build_connection_candidates(
+        [sample()], relationships, as_of_utc=NOW, allowed_projects=SCOPE,
+    )
+    same_endpoints = [
+        candidate for candidate in candidates
+        if (candidate.subject_id, candidate.object_id) == ("site-A", "site-C")
+    ]
+    assert len(same_endpoints) >= 2
+    assert len({candidate.candidate_id for candidate in same_endpoints}) == len(same_endpoints)
+    signatures = {candidate.relationship_types for candidate in same_endpoints}
+    assert ("GEOGRAPHICALLY_NEAR", "MENTIONS") in signatures
+    assert ("POSSIBLY_SAME_ENTITY", "SEMANTICALLY_SIMILAR") in signatures
