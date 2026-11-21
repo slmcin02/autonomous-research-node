@@ -402,4 +402,8 @@ def decide_challenger(challenger: ExperimentResult, incumbent: ExperimentResult)
             reasons.append("no_measured_improvement")
     if reasons:
         return ChallengerDecision("REJECTED", False, tuple(reasons))
-    return ChallengerDecision("REVIEW_REQUIRED", False, ("independent_owner_review_required", "production_restore_and_scope_gates_required"))
+    return ChallengerDecision(
+        "REVIEW_REQUIRED",
+        False,
+        ("independent_owner_review_required", "production_restore_and_scope_gates_required"),
+    )
