@@ -1,3 +1,4 @@
+
 """Isolated synthetic tests; no network, persistent storage, production tasks or NFL fixtures."""
 from __future__ import annotations
 
@@ -234,3 +235,4 @@ def test_no_test_data_overlap_and_no_zero_probabilities() -> None:
 def test_not_finite_quality_metric_rejected() -> None:
     base = metric(name="old")
     assert decide_challenger(metric(evidence_precision=float("nan")),base).decision == "REJECTED"
+
