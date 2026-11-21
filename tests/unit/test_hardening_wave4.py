@@ -134,6 +134,9 @@ def test_orchestrator_traces_storage_and_tool_interactions(tmp_path: Path):
         def add_edge(self, src, rel, dst, provenance):
             return None
 
+        def search_related(self, entity):
+            return []
+
     class _Mem0:
         mode = "fallback"
 
