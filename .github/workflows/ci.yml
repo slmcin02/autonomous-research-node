@@ -1,5 +1,10 @@
 name: CI
 
+# Explicit bash enables -eo pipefail: pytest failures must survive | tee logging.
+defaults:
+  run:
+    shell: bash
+
 on:
   pull_request:
   push:
