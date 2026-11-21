@@ -14,7 +14,9 @@ from hashlib import sha256
 from math import isfinite
 
 from services.orchestrator.connection_discovery import (
+    ClaimAssessment,
     ConnectionEdge,
+    DiscoveryCycle,
     EvidenceRecord,
     ResearchBudget,
     assess_claim,
@@ -150,21 +152,39 @@ def evaluate_request(
     if type(candidate_limit) is not int or type(experiment_limit) is not int:
         raise ValueError("invalid_budget_type")
     budget = ResearchBudget(candidate_limit, experiment_limit)
-    claim = None
-    if claim_id is not None:
-        claim = assess_claim(
-            claim_id, project_id, evidence,
-            as_of_utc=cutoff, allowed_projects=allowed_projects,
-        )
-    # The discovery code itself also enforces project boundaries.
-    cycle = run_bounded_discovery(
-        evidence, edges, as_of_utc=cutoff,
-        allowed_projects=allowed_projects, budget=budget,
+    # This is a single-project request, even if the trusted caller can
+    # access several projects. Never promote another project's graph under
+    # this request's project ID.
+    wrong_scope = (
+        project_id not in allowed_projects
+        or any(item.project_id != project_id for item in evidence)
+        or any(item.project_id != project_id for item in edges)
     )
+    if wrong_scope:
+        claim = (
+            ClaimAssessment(
+                claim_id, project_id, "BLOCKED_SCOPE", 0, 0, 0, 0, 0, 0,
+                None, False, ("cross_project_record_denied",),
+            )
+            if claim_id is not None else None
+        )
+        cycle = DiscoveryCycle((), (), status="BLOCKED_SCOPE")
+    else:
+        claim = (
+            assess_claim(
+                claim_id, project_id, evidence,
+                as_of_utc=cutoff, allowed_projects=allowed_projects,
+            )
+            if claim_id is not None else None
+        )
+        cycle = run_bounded_discovery(
+            evidence, edges, as_of_utc=cutoff,
+            allowed_projects=allowed_projects, budget=budget,
+        )
     input_json = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return {
         "schema_version": "connection-cycle-result-v1",
-        "status": "PROPOSED_ONLY",
+        "status": cycle.status,
         "claim": asdict(claim) if claim else None,
         "connection_candidates": [asdict(x) for x in cycle.candidates],
         "experiment_proposals": [asdict(x) for x in cycle.experiments],
