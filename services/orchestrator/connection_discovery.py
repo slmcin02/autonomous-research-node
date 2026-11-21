@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 from math import isfinite, log1p
-from typing import Literal
+from typing import Literal, get_args
 
 Stance = Literal["SUPPORT", "REFUTE", "MENTION", "IRRELEVANT", "UNKNOWN"]
 Predicate = Literal[
@@ -72,8 +72,8 @@ class ClaimAssessment:
     schema_version: str = "connection-evidence-v1"
 
 
-def _blocked(claim_id: str, project_id: str, reason: str) -> ClaimAssessment:
-    return ClaimAssessment(claim_id, project_id, "BLOCKED_SCOPE", 0, 0, 0, 0, 0, 0, None, False, (reason,))
+def _blocked(claim_id: str, project_id: str, reason: str, *, status: str = "BLOCKED_SCOPE") -> ClaimAssessment:
+    return ClaimAssessment(claim_id, project_id, status, 0, 0, 0, 0, 0, 0, None, False, (reason,))
 
 
 def _family(record: EvidenceRecord) -> str | None:
@@ -82,6 +82,44 @@ def _family(record: EvidenceRecord) -> str | None:
     if not record.source_family_id or not record.primary_source_id:
         return None
     return f"{record.project_id}:{record.primary_source_id}:{record.source_family_id}"
+
+
+def _lineage_stances(records: list[EvidenceRecord]) -> dict[tuple[str, str, str], set[Stance]]:
+    """Union aliases by shared primary origin OR source family, transitively.
+
+    Neither a changed syndication label nor multiple primary labels within
+    one documented family can fabricate independent corroboration.
+    """
+    Key = tuple[str, str, str]
+    parent: dict[Key, Key] = {}
+
+    def find(key: Key) -> Key:
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    def link(a: Key, b: Key) -> None:
+        parent.setdefault(a, a)
+        parent.setdefault(b, b)
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[max(ra, rb)] = min(ra, rb)
+
+    for item in records:
+        assert item.primary_source_id and item.source_family_id
+        primary = (item.project_id, "primary", item.primary_source_id)
+        family = (item.project_id, "family", item.source_family_id)
+        link(primary, family)
+
+    grouped: dict[Key, set[Stance]] = defaultdict(set)
+    for item in records:
+        assert item.primary_source_id
+        grouped[find((item.project_id, "primary", item.primary_source_id))].add(item.stance)
+    return grouped
+
+
+VALID_PREDICATES = frozenset(get_args(Predicate))
 
 
 def _eligible(record: EvidenceRecord, cutoff: datetime) -> tuple[bool, str]:
@@ -123,13 +161,16 @@ def assess_claim(
         return _blocked(claim_id, project_id, "cross_project_source_denied")
 
     cutoff = parse_utc(as_of_utc)
-    families: dict[str, set[Stance]] = defaultdict(set)
-    seen_ids: set[str] = set()
+    eligible_records: list[EvidenceRecord] = []
+    seen_ids: dict[str, EvidenceRecord] = {}
     future = unverified = stale = 0
     for item in evidence:
-        if item.evidence_id in seen_ids:
+        previous = seen_ids.get(item.evidence_id)
+        if previous is not None:
+            if previous != item:
+                return _blocked(claim_id, project_id, "duplicate_evidence_id_conflict", status="BLOCKED_EVIDENCE")
             continue
-        seen_ids.add(item.evidence_id)
+        seen_ids[item.evidence_id] = item
         eligible, why = _eligible(item, cutoff)
         if not eligible:
             if why == "future":
@@ -139,14 +180,13 @@ def assess_claim(
             else:
                 unverified += 1
             continue
-        family = _family(item)
-        assert family is not None
-        families[family].add(item.stance)
+        eligible_records.append(item)
 
+    families = _lineage_stances(eligible_records)
     conflicted = {f for f, stances in families.items() if "SUPPORT" in stances and "REFUTE" in stances}
     supports = {f for f, stances in families.items() if "SUPPORT" in stances and f not in conflicted}
     refutes = {f for f, stances in families.items() if "REFUTE" in stances and f not in conflicted}
-    mentions = {f for f, stances in families.items() if "MENTION" in stances and f not in conflicted}
+    mentions = {f for f, stances in families.items() if "MENTION" in stances and not ({"SUPPORT", "REFUTE"} & stances)}
     reasons: list[str] = []
     if conflicted:
         reasons.append("conflicting_stance_same_source_family")
@@ -222,6 +262,12 @@ def build_connection_candidates(
     if any(e.project_id not in allowed_projects for e in edges):
         return []
     cutoff = parse_utc(as_of_utc)
+    seen_evidence: dict[str, EvidenceRecord] = {}
+    for item in evidence:
+        prior = seen_evidence.get(item.evidence_id)
+        if prior is not None and prior != item:
+            return []
+        seen_evidence[item.evidence_id] = item
     reviewed = {
         e.evidence_id: e for e in evidence
         if e.project_id in allowed_projects and _eligible(e, cutoff)[0]
@@ -231,6 +277,8 @@ def build_connection_candidates(
     for edge in edges:
         if edge.revoked or not edge.edge_id or not edge.subject_id or not edge.object_id:
             continue
+        if edge.predicate not in VALID_PREDICATES:
+            continue
         if edge.subject_id == edge.object_id:
             continue
         if parse_utc(edge.created_utc) > cutoff:
@@ -239,6 +287,8 @@ def build_connection_candidates(
             continue
         ids = set(edge.evidence_ids)
         if not ids or not ids.issubset(reviewed):
+            continue
+        if any(reviewed[evidence_id].project_id != edge.project_id for evidence_id in ids):
             continue
         for vertex in (edge.subject_id, edge.object_id):
             adjacency[(edge.project_id, vertex)].append(edge)
@@ -260,7 +310,7 @@ def build_connection_candidates(
                 fingerprint = f"{project_id}\x1f{subject}\x1f{bridge}\x1f{obj}"
                 candidate_id = "link-" + sha256(fingerprint.encode("utf-8")).hexdigest()[:20]
                 union_ids = tuple(sorted(set(one.evidence_ids + two.evidence_ids)))
-                independent_families = len({_family(reviewed[i]) for i in union_ids})
+                independent_families = len(_lineage_stances([reviewed[i] for i in union_ids]))
                 # Higher-degree bridges are less informative; no claim about
                 # a calibrated probability is attached to this priority.
                 priority = round(
