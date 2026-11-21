@@ -99,3 +99,15 @@ def test_runner_refuses_unbounded_budget():
     q["max_candidates"] = 100_000
     with pytest.raises(ValueError):
         evaluate_request(q, as_of_utc=NOW, allowed_projects=SCOPE)
+
+def test_multi_allowed_scope_cannot_leak_foreign_project_candidates():
+    q = request()
+    q["evidence"][0]["project_id"] = "NOVA"
+    for edge in q["edges"]:
+        edge["project_id"] = "NOVA"
+    result = evaluate_request(
+        q, as_of_utc=NOW, allowed_projects=frozenset({"EARTH", "NOVA"}),
+    )
+    assert result["status"] == "BLOCKED_SCOPE"
+    assert result["connection_candidates"] == []
+    assert result["experiment_proposals"] == []
