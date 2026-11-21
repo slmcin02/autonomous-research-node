@@ -18,11 +18,12 @@ def _run_cycle(tmp_path: Path, query: str, project_id: str) -> dict:
     env["ARN_LANCE_PATH"] = str(tmp_path / "lancedb")
     result = subprocess.run(
         [sys.executable, "scripts/run_research_cycle.py", "--query", query, "--project-id", project_id],
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
         env=env,
     )
+    assert result.returncode == 0, result.stderr[-6000:]
     return json.loads(result.stdout)
 
 
