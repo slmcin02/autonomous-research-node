@@ -46,7 +46,11 @@ def test_twenty_reposts_have_one_independent_family() -> None:
 
 
 def test_second_primary_increases_family_count_not_truth_probability() -> None:
-    a = assess_claim("A", "EARTH", [sample(), sample(evidence_id="e2", source_family_id="other-study", primary_source_id="p2")], as_of_utc=NOW, allowed_projects=SCOPE)
+    a = assess_claim(
+        "A", "EARTH",
+        [sample(), sample(evidence_id="e2", source_family_id="other-study", primary_source_id="p2")],
+        as_of_utc=NOW, allowed_projects=SCOPE,
+    )
     assert a.independent_support_families == 2
     assert a.truth_probability is None
     assert a.status == "MULTISOURCE_CANDIDATE"
@@ -65,7 +69,11 @@ def test_negation_without_adjudication_is_not_refutation() -> None:
 
 
 def test_independent_refutation_is_retained() -> None:
-    a = assess_claim("A", "EARTH", [sample(), sample(evidence_id="e2", source_family_id="other", primary_source_id="other", stance="REFUTE")], as_of_utc=NOW, allowed_projects=SCOPE)
+    a = assess_claim(
+        "A", "EARTH",
+        [sample(), sample(evidence_id="e2", source_family_id="other", primary_source_id="other", stance="REFUTE")],
+        as_of_utc=NOW, allowed_projects=SCOPE,
+    )
     assert a.status == "DISPUTED_CANDIDATE"
     assert a.independent_refutation_families == 1
 
@@ -132,7 +140,11 @@ def test_direct_similarity_is_not_confirmed_causality() -> None:
 
 
 def test_no_graph_candidate_without_reviewed_source_span() -> None:
-    c = build_connection_candidates([sample(independently_adjudicated=False)], [edge(edge_id="l1"),edge(edge_id="l2",subject_id="star-B",object_id="site-C")], as_of_utc=NOW, allowed_projects=SCOPE)
+    c = build_connection_candidates(
+        [sample(independently_adjudicated=False)],
+        [edge(edge_id="l1"), edge(edge_id="l2", subject_id="star-B", object_id="site-C")],
+        as_of_utc=NOW, allowed_projects=SCOPE,
+    )
     assert c == []
 
 
@@ -149,7 +161,10 @@ def test_hub_paths_are_penalized_and_stable() -> None:
 
 
 def test_explicit_identity_not_auto_upgraded() -> None:
-    edges = [edge(predicate="POSSIBLY_SAME_ENTITY"),edge(edge_id="l2", subject_id="star-B", object_id="site-C", predicate="POSSIBLY_SAME_ENTITY")]
+    edges = [
+        edge(predicate="POSSIBLY_SAME_ENTITY"),
+        edge(edge_id="l2", subject_id="star-B", object_id="site-C", predicate="POSSIBLY_SAME_ENTITY"),
+    ]
     c = build_connection_candidates([sample()], edges, as_of_utc=NOW, allowed_projects=SCOPE)
     assert c and c[0].status == "PROPOSED" and not c[0].causal_proven
 
@@ -160,7 +175,11 @@ def test_retracted_link_not_used_in_graph_projection() -> None:
 
 
 def test_plan_has_alternative_null_and_preregistered_id() -> None:
-    c = build_connection_candidates([sample()], [edge(edge_id="l1"), edge(edge_id="l2",subject_id="star-B",object_id="site-C")], as_of_utc=NOW, allowed_projects=SCOPE)[0]
+    c = build_connection_candidates(
+        [sample()],
+        [edge(edge_id="l1"), edge(edge_id="l2", subject_id="star-B", object_id="site-C")],
+        as_of_utc=NOW, allowed_projects=SCOPE,
+    )[0]
     plan = build_falsification_plan(c, as_of_utc=NOW)
     assert plan.alternative_explanation and plan.negative_control
     assert plan.preregistration_id
@@ -169,7 +188,10 @@ def test_plan_has_alternative_null_and_preregistered_id() -> None:
 
 def test_cycle_no_unbounded_work_or_side_effects() -> None:
     edges = [edge(edge_id="l1"), edge(edge_id="l2",subject_id="star-B",object_id="site-C")]
-    result = run_bounded_discovery([sample()], edges, as_of_utc=NOW, allowed_projects=SCOPE, budget=ResearchBudget(max_candidates=1, max_experiment_proposals=1))
+    result = run_bounded_discovery(
+        [sample()], edges, as_of_utc=NOW, allowed_projects=SCOPE,
+        budget=ResearchBudget(max_candidates=1, max_experiment_proposals=1),
+    )
     assert len(result.candidates) == 1 and len(result.experiments) == 1
     assert result.mutations_performed == 0
 
@@ -183,7 +205,11 @@ def metric(**kw: object) -> ExperimentResult:
 
 
 def test_challenger_with_positive_evidence_only_proposes_review() -> None:
-    d=decide_challenger(metric(),metric(name="old",evidence_precision=0.90,false_connection_rate=0.02,citation_accuracy=0.95,cost_per_verified_finding=2.0))
+    d = decide_challenger(
+        metric(),
+        metric(name="old", evidence_precision=0.90, false_connection_rate=0.02,
+               citation_accuracy=0.95, cost_per_verified_finding=2.0),
+    )
     assert d.decision == "REVIEW_REQUIRED" and d.deploy_authorized is False
 
 
