@@ -1,6 +1,7 @@
 """Safe STDIN-only research runner acceptance: synthetic fixtures."""
 
 import pytest
+
 from services.orchestrator.connection_discovery_runner import (
     evaluate_request,
     parse_request_bytes,
