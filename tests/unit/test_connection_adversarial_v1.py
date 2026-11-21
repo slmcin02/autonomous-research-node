@@ -3,10 +3,35 @@
 from dataclasses import replace
 
 from services.orchestrator.connection_discovery import (
+    ConnectionEdge,
+    EvidenceRecord,
     assess_claim,
     build_connection_candidates,
 )
-from tests.unit.test_connection_discovery_v1 import NOW, SCOPE, edge, sample
+
+NOW = "2026-11-20T20:00:00Z"
+SCOPE = frozenset({"EARTH"})
+
+
+def sample(**overrides: object) -> EvidenceRecord:
+    fields = dict(
+        evidence_id="e1", project_id="EARTH", source_uri="https://example.org/study",
+        source_family_id="original-study", primary_source_id="primary-study",
+        published_utc="2026-11-01T00:00:00Z", captured_utc="2026-11-02T00:00:00Z",
+        source_span_id="span-1", stance="SUPPORT", independently_adjudicated=True,
+    )
+    fields.update(overrides)
+    return EvidenceRecord(**fields)
+
+
+def edge(**overrides: object) -> ConnectionEdge:
+    fields = dict(
+        edge_id="l1", project_id="EARTH", subject_id="site-A",
+        object_id="star-B", predicate="MENTIONS", evidence_ids=("e1",),
+        created_utc=NOW,
+    )
+    fields.update(overrides)
+    return ConnectionEdge(**fields)
 
 
 def test_same_primary_with_different_copy_family_is_one_origin() -> None:
