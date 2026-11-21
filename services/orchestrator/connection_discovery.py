@@ -308,8 +308,8 @@ def build_connection_candidates(
                 subject, obj = sorted((a, c))
                 signatures = tuple(sorted((one.predicate, two.predicate)))
                 fingerprint = (
-                    f"{project_id}\\x1f{subject}\\x1f{bridge}\\x1f{obj}"
-                    f"\\x1f{signatures[0]}\\x1f{signatures[1]}"
+                    f"{project_id}\x1f{subject}\x1f{bridge}\x1f{obj}"
+                    f"\x1f{signatures[0]}\x1f{signatures[1]}"
                 )
                 candidate_id = "link-" + sha256(fingerprint.encode("utf-8")).hexdigest()[:20]
                 union_ids = tuple(sorted(set(one.evidence_ids + two.evidence_ids)))
