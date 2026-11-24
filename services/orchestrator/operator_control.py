@@ -60,7 +60,8 @@ def build_resumability_report(
     reused_artifacts: list[str],
     continuation_rationale: str | None,
 ) -> dict[str, Any]:
-    resumable = bool(reused_artifacts or continuation_source_run_id)
+    # A parent ID alone does not establish that any artifact was recovered.
+    resumable = bool(reused_artifacts)
     return {
         "run_id": run_id,
         "artifact_schema_version": artifact_schema_version,

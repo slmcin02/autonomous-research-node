@@ -153,6 +153,9 @@ def test_orchestrator_traces_storage_and_tool_interactions(tmp_path: Path):
     event_names = [e[0] for e in tracer.events]
     assert "retrieval:query" in event_names
     assert "graph:add_edge" in event_names
-    assert "duckdb:write_metrics" in event_names
+    # Without validated observations the causal stage must abstain;
+    # it must never report effects computed from demo-only synthetic data.
+    assert "causal:blocked_missing_dataset" in event_names
+    assert "duckdb:write_metrics" not in event_names
     assert "tool:run_bounded" in event_names
     assert "storage:archive_write" in event_names

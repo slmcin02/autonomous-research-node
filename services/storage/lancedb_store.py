@@ -24,6 +24,10 @@ class RetrievalAdapter:
         return {}
 
 
+class IncompatibleVectorSchemaError(ValueError):
+    """Persisted embedding schema is unsafe to query with the configured model."""
+
+
 class LanceDBRetrievalAdapter(RetrievalAdapter):
     mode = "real"
 
@@ -36,9 +40,10 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
         db_path.mkdir(parents=True, exist_ok=True)
         self.db = lancedb.connect(str(db_path))
         self.table_name = "documents"
+        self.embedder = EmbeddingProviderFactory.create()
+        self.embedding_dim = self._embedding_dimension()
         self.table = self._open_or_create_table()
 
-        self.embedder = EmbeddingProviderFactory.create()
         self.dense = LanceVectorRetriever(self.table, self.embedder)
         self.lexical = LanceFTSRetriever(self.table)
         self.fusion = RankFusion()
@@ -55,6 +60,22 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
             "rerank": "cross_encoder_or_fallback",
         }
 
+    def _embedding_dimension(self) -> int:
+        # Avoid network inference for local and sentence-transformer models.
+        size = getattr(self.embedder, "dim", None)
+        if size is None:
+            model = getattr(self.embedder, "_model", None)
+            get_size = getattr(model, "get_sentence_embedding_dimension", None)
+            if callable(get_size):
+                size = get_size()
+        if size is None:
+            # A provider without size metadata requires an explicit probe;
+            # never assume a default that could mix incompatible vectors.
+            size = len(self.embedder.embed("dimension_probe"))
+        if type(size) is not int or not 1 <= size <= 8192:
+            raise ValueError("invalid_embedding_dimension")
+        return size
+
     def _open_or_create_table(self):
         pa = self._pa
         schema = pa.schema(
@@ -65,14 +86,24 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
                 pa.field("title", pa.string()),
                 pa.field("chunk_id", pa.int64()),
                 pa.field("text", pa.string()),
-                pa.field("vector", pa.list_(pa.float32())),
+                pa.field("vector", pa.list_(pa.float32(), list_size=self.embedding_dim)),
                 pa.field("metadata", pa.string()),
                 pa.field("timestamp_ingested", pa.string()),
             ]
         )
         names = set(getattr(self.db.list_tables(), "tables", []))
         if self.table_name in names:
-            return self.db.open_table(self.table_name)
+            table = self.db.open_table(self.table_name)
+            vector_type = table.schema.field("vector").type
+            if (
+                not pa.types.is_fixed_size_list(vector_type)
+                or vector_type.list_size != self.embedding_dim
+            ):
+                raise IncompatibleVectorSchemaError(
+                    "incompatible vector schema: persisted table requires an "
+                    "offline, backup-verified migration; existing data was not rewritten"
+                )
+            return table
         return self.db.create_table(self.table_name, schema=schema)
 
     def _ensure_lexical_index(self) -> None:
@@ -87,6 +118,8 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
         for idx, chunk in enumerate(chunks):
             evidence_id = stable_id("ev", f"{doc_id}:{idx}:{chunk}")
             vector = [float(x) for x in self.embedder.embed(chunk)]
+            if len(vector) != self.embedding_dim:
+                raise ValueError("embedding_dimension_changed_without_migration")
             packet = EvidencePacket(
                 evidence_id=evidence_id,
                 source_type="paper",
@@ -181,6 +214,10 @@ class LanceDBStore:
             self.mode = self.adapter.mode
             self.backend = "lancedb"
             self.status = "real_lancedb"
+        except IncompatibleVectorSchemaError:
+            # Data-backed retrieval must not silently degrade to an empty
+            # in-memory corpus when an existing table has an older schema.
+            raise
         except Exception as exc:
             self.last_error = str(exc)
             self.adapter = FallbackRetrievalAdapter()

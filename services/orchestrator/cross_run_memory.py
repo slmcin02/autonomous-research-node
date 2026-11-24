@@ -145,10 +145,12 @@ def load_prior_run_memory_snapshots(
         if not file.exists():
             continue
         snapshot = json.loads(file.read_text(encoding="utf-8"))
-        if snapshot.get("run_id") == run_id:
-            pass
-        else:
-            snapshot["run_id"] = run_id
+        # Never silently reattribute a prior snapshot or expose its content
+        # across project boundaries, even when an explicit ID is supplied.
+        if snapshot.get("run_id") != run_id:
+            continue
+        if snapshot.get("project_id") != project_id:
+            continue
         match_reason = "lexical_similarity"
         score = lexical_similarity(query, str(snapshot.get("query", "")))
         if snapshot.get("query") == query:
@@ -165,7 +167,14 @@ def load_prior_run_memory_snapshots(
         snapshot["match"] = {"score": round(score, 4), "reason": match_reason}
         candidates.append((score, snapshot))
 
-    selected = [row for _score, row in sorted(candidates, key=lambda item: item[0], reverse=True)[: max(1, bootstrap_limit)]]
+    if explicit_run_ids:
+        # Preserve operator-specified precedence, especially the continuation
+        # parent, rather than letting lexical scores displace it at the limit.
+        priority = {run_id: idx for idx, run_id in enumerate(dict.fromkeys(explicit_run_ids))}
+        candidates.sort(key=lambda item: priority[item[1]["run_id"]])
+    else:
+        candidates.sort(key=lambda item: item[0], reverse=True)
+    selected = [row for _score, row in candidates[: max(1, bootstrap_limit)]]
     return selected
 
 
