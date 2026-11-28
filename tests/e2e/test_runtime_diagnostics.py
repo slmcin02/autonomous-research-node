@@ -5,9 +5,11 @@ from fastapi.testclient import TestClient
 from services.api.main import app
 
 
-def test_runtime_diagnostics_exposes_plane_fields():
+def test_runtime_diagnostics_exposes_plane_fields(monkeypatch):
+    token = "synthetic-local-test-token-not-a-real-secret"
+    monkeypatch.setenv("ARN_API_TOKEN", token)
     client = TestClient(app)
-    response = client.get("/diagnostics/runtime")
+    response = client.get("/diagnostics/runtime", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     payload = response.json()
     planes = payload["runtime"]["planes"]

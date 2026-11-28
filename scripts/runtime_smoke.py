@@ -13,7 +13,10 @@ EXPECTED_MODES = {
 
 
 def _fetch_json(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=15) as response:
+    token = os.getenv("ARN_API_TOKEN", "")
+    headers = {"Authorization": f"Bearer {token}"} if token and not url.endswith("/health") else {}
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=15) as response:
         return json.loads(response.read().decode("utf-8"))
 
 

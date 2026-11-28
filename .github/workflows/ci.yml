@@ -37,7 +37,7 @@ jobs:
       - name: Install deps
         run: python -m pip install -e .[dev]
       - name: Unit and integration tests
-        run: pytest -q tests/unit tests/e2e | tee pytest-unit-e2e.log
+        run: pytest -q tests/unit tests/integration tests/e2e | tee pytest-unit-e2e.log
       - name: CI-safe validation coverage
         run: pytest -q tests/unit/test_retrieval_quality.py tests/unit/test_hardening_wave4.py tests/unit/test_config_diagnostics.py | tee pytest-hardening.log
       - name: Upload test logs
@@ -87,6 +87,7 @@ jobs:
           ARN_MEM0_ENABLED: 'false'
           ARN_LANGFUSE_ENABLED: 'false'
         run: |
+          export ARN_API_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
           python -m uvicorn services.api.main:app --host 127.0.0.1 --port 8000 &
           APP_PID=$!
           trap "kill $APP_PID" EXIT
