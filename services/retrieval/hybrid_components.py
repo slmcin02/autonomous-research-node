@@ -9,11 +9,11 @@ from services.orchestrator.state import EvidencePacket
 
 
 class DenseRetriever(Protocol):
-    def search(self, query: str, limit: int) -> list[EvidencePacket]: ...
+    def search(self, query: str, limit: int, *, predicate: str | None = None) -> list[EvidencePacket]: ...
 
 
 class LexicalRetriever(Protocol):
-    def search(self, query: str, limit: int) -> list[EvidencePacket]: ...
+    def search(self, query: str, limit: int, *, predicate: str | None = None) -> list[EvidencePacket]: ...
 
 
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+")
@@ -53,9 +53,12 @@ class LanceVectorRetriever:
         self.table = table
         self.embedder = embedder
 
-    def search(self, query: str, limit: int) -> list[EvidencePacket]:
+    def search(self, query: str, limit: int, *, predicate: str | None = None) -> list[EvidencePacket]:
         vec = self.embedder.embed(query)
-        rows = self.table.search(vec).limit(limit).to_list()
+        search = self.table.search(vec)
+        if predicate is not None:
+            search = search.where(predicate, prefilter=True)
+        rows = search.limit(limit).to_list()
         packets: list[EvidencePacket] = []
         for row in rows:
             packet = EvidencePacket(**json.loads(row["metadata"]))
@@ -70,11 +73,14 @@ class LanceFTSRetriever:
     def __init__(self, table):
         self.table = table
 
-    def search(self, query: str, limit: int) -> list[EvidencePacket]:
+    def search(self, query: str, limit: int, *, predicate: str | None = None) -> list[EvidencePacket]:
         try:
             query_terms = tokenize(query)
             query_expr = " ".join(sorted(set(query_terms))) or query
-            rows = self.table.search(query_expr, query_type="fts").limit(limit).to_list()
+            search = self.table.search(query_expr, query_type="fts")
+            if predicate is not None:
+                search = search.where(predicate, prefilter=True)
+            rows = search.limit(limit).to_list()
         except Exception:
             rows = []
         packets: list[EvidencePacket] = []

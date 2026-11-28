@@ -16,7 +16,7 @@ class _RetrievalClient:
     backend = "inmemory"
     retrieval_modes = {"vector": "fallback", "lexical": "fallback"}
 
-    def query(self, query: str, limit: int = 5):
+    def query(self, query: str, limit: int = 5, *, project_id=None):
         del limit
         if "alternative contextual assumptions" in query:
             scores = [0.1, 0.18, 0.22]

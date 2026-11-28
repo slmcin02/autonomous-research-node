@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,13 +12,33 @@ from services.retrieval.rerank import rerank
 from services.storage.provenance import now_iso, stable_id
 
 
+def validate_project_id(project_id: str | None) -> str | None:
+    """None is unclassified, never a wildcard. Reject unsafe or ambiguous labels."""
+    if project_id is not None and (
+        not isinstance(project_id, str) or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", project_id) is None
+    ):
+        raise ValueError("invalid_project_id")
+    return project_id
+
+
+def _scope_predicate(project_id: str | None) -> str:
+    scope = validate_project_id(project_id)
+    return "project_id IS NULL" if scope is None else f"project_id = '{scope}'"
+
+
+def _scoped_evidence_id(project_id: str | None, doc_id: str, idx: int, chunk: str) -> str:
+    if project_id is None:
+        return stable_id("ev", f"{doc_id}:{idx}:{chunk}")
+    return stable_id("ev", json.dumps([project_id, doc_id, idx, chunk], ensure_ascii=False))
+
+
 class RetrievalAdapter:
     mode: str = "unknown"
 
     def ingest_chunks(self, doc_id: str, title: str, chunks: list[str], metadata: dict) -> list[EvidencePacket]:
         raise NotImplementedError
 
-    def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
+    def query(self, query: str, limit: int = 5, *, project_id: str | None = None) -> list[EvidencePacket]:
         raise NotImplementedError
 
     @property
@@ -88,6 +110,7 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
                 pa.field("text", pa.string()),
                 pa.field("vector", pa.list_(pa.float32(), list_size=self.embedding_dim)),
                 pa.field("metadata", pa.string()),
+                pa.field("project_id", pa.string()),
                 pa.field("timestamp_ingested", pa.string()),
             ]
         )
@@ -103,6 +126,11 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
                     "incompatible vector schema: persisted table requires an "
                     "offline, backup-verified migration; existing data was not rewritten"
                 )
+            if "project_id" not in table.schema.names or table.schema.field("project_id").type != pa.string():
+                raise IncompatibleVectorSchemaError(
+                    "incompatible project scope schema: offline backup-verified migration required; "
+                    "existing data was not rewritten"
+                )
             return table
         return self.db.create_table(self.table_name, schema=schema)
 
@@ -115,8 +143,9 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
     def ingest_chunks(self, doc_id: str, title: str, chunks: list[str], metadata: dict) -> list[EvidencePacket]:
         rows: list[dict[str, Any]] = []
         packets: list[EvidencePacket] = []
+        scope = validate_project_id(metadata.get("project_id"))
         for idx, chunk in enumerate(chunks):
-            evidence_id = stable_id("ev", f"{doc_id}:{idx}:{chunk}")
+            evidence_id = _scoped_evidence_id(scope, doc_id, idx, chunk)
             vector = [float(x) for x in self.embedder.embed(chunk)]
             if len(vector) != self.embedding_dim:
                 raise ValueError("embedding_dimension_changed_without_migration")
@@ -142,6 +171,7 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
                     "text": chunk,
                     "vector": vector,
                     "metadata": packet.model_dump_json(),
+                    "project_id": scope,
                     "timestamp_ingested": packet.timestamp_ingested,
                 }
             )
@@ -150,9 +180,12 @@ class LanceDBRetrievalAdapter(RetrievalAdapter):
             self.table.add(rows)
         return packets
 
-    def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
-        dense_hits = self.dense.search(query, limit=max(20, limit * 4))
-        lexical_hits = self.lexical.search(query, limit=max(20, limit * 4))
+    def query(self, query: str, limit: int = 5, *, project_id: str | None = None) -> list[EvidencePacket]:
+        predicate = _scope_predicate(project_id)
+        dense_hits = self.dense.search(query, limit=max(20, limit * 4), predicate=predicate)
+        lexical_hits = self.lexical.search(query, limit=max(20, limit * 4), predicate=predicate)
+        if any(packet.metadata.get("project_id") != project_id for packet in dense_hits + lexical_hits):
+            raise ValueError("retrieval_scope_mismatch")
         merged = self.fusion.fuse(dense_hits, lexical_hits)
         return rerank(query, merged)[:limit]
 
@@ -178,8 +211,9 @@ class FallbackRetrievalAdapter(RetrievalAdapter):
 
     def ingest_chunks(self, doc_id: str, title: str, chunks: list[str], metadata: dict) -> list[EvidencePacket]:
         packets: list[EvidencePacket] = []
+        scope = validate_project_id(metadata.get("project_id"))
         for idx, chunk in enumerate(chunks):
-            evidence_id = stable_id("ev", f"{doc_id}:{idx}:{chunk}")
+            evidence_id = _scoped_evidence_id(scope, doc_id, idx, chunk)
             packet = EvidencePacket(
                 evidence_id=evidence_id,
                 source_type="paper",
@@ -196,8 +230,10 @@ class FallbackRetrievalAdapter(RetrievalAdapter):
             packets.append(packet)
         return packets
 
-    def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
-        scored = self._bm25.score(query, self._packets, limit=max(20, limit * 4))
+    def query(self, query: str, limit: int = 5, *, project_id: str | None = None) -> list[EvidencePacket]:
+        scope = validate_project_id(project_id)
+        eligible = [packet for packet in self._packets if packet.metadata.get("project_id") == scope]
+        scored = self._bm25.score(query, eligible, limit=max(20, limit * 4))
         return rerank(query, scored)[:limit]
 
 
@@ -232,5 +268,5 @@ class LanceDBStore:
     def ingest_chunks(self, doc_id: str, title: str, chunks: list[str], metadata: dict) -> list[EvidencePacket]:
         return self.adapter.ingest_chunks(doc_id, title, chunks, metadata)
 
-    def query(self, query: str, limit: int = 5) -> list[EvidencePacket]:
-        return self.adapter.query(query, limit=limit)
+    def query(self, query: str, limit: int = 5, *, project_id: str | None = None) -> list[EvidencePacket]:
+        return self.adapter.query(query, limit=limit, project_id=project_id)

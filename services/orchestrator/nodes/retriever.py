@@ -8,7 +8,7 @@ def run(state: RunState, retrieval_client, graph_client, tracer=None) -> RunStat
     per_hypothesis: list[dict] = []
     for hypothesis in state.hypotheses:
         hypothesis_query = hypothesis["statement"]
-        hypothesis_hits = retrieval_client.query(hypothesis_query, limit=5)
+        hypothesis_hits = retrieval_client.query(hypothesis_query, limit=5, project_id=state.project_id)
         ranked_hits = rerank(hypothesis_query, hypothesis_hits)
         ranked_hits = sorted(ranked_hits, key=lambda packet: (-float(packet.score), packet.evidence_id))
         evidence_refs: list[dict] = []

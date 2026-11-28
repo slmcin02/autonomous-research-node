@@ -105,7 +105,7 @@ def test_orchestrator_traces_storage_and_tool_interactions(tmp_path: Path):
         mode = "fallback"
         retrieval_modes = {"backend": "in_memory"}
 
-        def query(self, query, limit=5):
+        def query(self, query, limit=5, *, project_id=None):
             from services.orchestrator.state import EvidencePacket
 
             return [
@@ -119,7 +119,7 @@ def test_orchestrator_traces_storage_and_tool_interactions(tmp_path: Path):
                     score=1.0,
                     retrieval_mode="fallback",
                     timestamp_ingested="2026-01-01T00:00:00+00:00",
-                    metadata={},
+                    metadata={"project_id": project_id},
                 )
             ]
 
