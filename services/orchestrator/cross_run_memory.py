@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -130,21 +131,37 @@ def load_prior_run_memory_snapshots(
     bootstrap_limit: int,
     explicit_run_ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    run_root = Path(artifacts_dir) / "runs"
-    if not run_root.exists():
+    run_root = Path(artifacts_dir).resolve() / "runs"
+    if not run_root.is_dir() or run_root.resolve() != run_root:
         return []
 
     candidates: list[tuple[float, dict[str, Any]]] = []
     for run_dir in sorted(run_root.iterdir()):
-        if not run_dir.is_dir():
-            continue
         run_id = run_dir.name
         if explicit_run_ids and run_id not in explicit_run_ids:
             continue
         file = run_dir / "cross_run_memory_snapshot.json"
-        if not file.exists():
+        try:
+            if not run_dir.is_dir() or run_dir.resolve() != run_dir:
+                continue
+            if not file.is_file() or file.resolve() != file:
+                continue
+            snapshot = json.loads(file.read_text(encoding="utf-8"))
+            if not isinstance(snapshot, dict):
+                raise ValueError("snapshot must be a JSON object")
+            if not isinstance(snapshot.get("selected_hypothesis", {}), dict):
+                raise ValueError("invalid selected hypothesis")
+            for key in ("hypothesis_ranking", "claim_ledger", "unresolved_claims",
+                        "evidence_gaps", "useful_followup_queries", "challenger_queries"):
+                rows = snapshot.get(key, [])
+                if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                    raise ValueError("invalid snapshot collection")
+            reasons = snapshot.get("stop_reasons", [])
+            if not isinstance(reasons, list) or any(not isinstance(reason, str) for reason in reasons):
+                raise ValueError("invalid stop reasons")
+        except (OSError, ValueError, UnicodeError, RuntimeError):
+            logging.getLogger(__name__).warning("Ignoring invalid prior memory snapshot: %r", run_id)
             continue
-        snapshot = json.loads(file.read_text(encoding="utf-8"))
         # Never silently reattribute a prior snapshot or expose its content
         # across project boundaries, even when an explicit ID is supplied.
         if snapshot.get("run_id") != run_id:
