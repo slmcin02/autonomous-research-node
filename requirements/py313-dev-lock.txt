@@ -12,7 +12,7 @@ anyio==4.14.2
     #   starlette
 backports-asyncio-runner==1.2.0
     # via pytest-asyncio
-certifi==2026.2.25
+certifi==2026.10.19
     # via
     #   httpcore
     #   httpx
