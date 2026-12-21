@@ -36,6 +36,11 @@ def run(state: RunState) -> RunState:
         }
         for idx, hyp in enumerate(ranked, start=1)
     ]
+    # Analyst-classified causal intent is lost if ranked winner claims replace
+    # all ClaimRefs without carrying their validation state forward.
+    pending_causal_review = any(
+        claim.causal_status == "pending" for claim in state.candidate_claims
+    )
     winner = ranked[0] if ranked else None
     state.selected_hypothesis_id = winner["hypothesis_id"] if winner else None
     if winner:
@@ -50,6 +55,7 @@ def run(state: RunState) -> RunState:
                 evidence_ids=list(top_claim.get("support_evidence_ids", winner.get("evidence_ids", []))),
                 opposing_evidence_ids=list(top_claim.get("contradicting_evidence_ids", [])),
                 uncertainty_notes=top_claim.get("confidence_explanation"),
+                causal_status="pending" if pending_causal_review else "not_applicable",
             )
         ]
     state.node_progress.append("selector")

@@ -1,9 +1,7 @@
 from services.exec.action_schema import ActionRequest
-from services.exec.docker_runner import run_bounded
-from services.orchestrator.policies.human_gate import requires_human_gate
 
 
 def execute_tool(req: ActionRequest) -> dict:
-    if requires_human_gate(req):
-        return {"status": "blocked", "reason": "human review required"}
-    return {"status": "executed", "result": run_bounded(req.command)}
+    # Arbitrary caller-controlled shell commands are not an admitted tool.
+    # Authenticated owners must use a separately authorized execution path.
+    return {"status": "blocked", "reason": "remote shell dispatch disabled"}

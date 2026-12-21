@@ -1,5 +1,9 @@
+import hmac
+import os
+
 try:
-    from fastapi import FastAPI
+    from fastapi import FastAPI, Request
+    from fastapi.responses import JSONResponse
 except Exception:  # pragma: no cover
     FastAPI = None
 
@@ -65,14 +69,23 @@ def _runtime_planes() -> dict:
 
 
 if app:
+    @app.middleware("http")
+    async def require_owner_token(request: Request, call_next):
+        # The only public response is a minimal liveness probe.
+        if request.method == "GET" and request.url.path == "/health":
+            return await call_next(request)
+        token = os.getenv("ARN_API_TOKEN", "")
+        if len(token) < 32:
+            return JSONResponse({"detail": "API authorization not configured"}, status_code=503)
+        supplied = request.headers.get("authorization", "")
+        expected = f"Bearer {token}"
+        if not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        return await call_next(request)
+
     @app.get("/health")
     def health() -> dict:
-        cfg = get_settings()
-        return {
-            "status": "ok",
-            "planes": _runtime_planes(),
-            "config_diagnostics": cfg.plane_diagnostics(),
-        }
+        return {"status": "ok"}
 
 
     @app.get("/diagnostics/runtime")

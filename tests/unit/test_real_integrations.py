@@ -128,7 +128,7 @@ def test_retrieval_real_path_explicit(monkeypatch):
         def ingest_chunks(self, doc_id, title, chunks, metadata):
             return []
 
-        def query(self, query, limit=5):
+        def query(self, query, limit=5, *, project_id=None):
             return []
 
     monkeypatch.setattr(lstore, "LanceDBRetrievalAdapter", lambda base_path: _FakeReal())

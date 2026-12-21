@@ -230,11 +230,13 @@ def _build_alternate_explanations(
     winner_id = str(pre_winner.get("hypothesis_id", ""))
     hypothesis_by_id = {str(h.get("hypothesis_id")): h for h in hypotheses if h.get("hypothesis_id")}
     alternatives: list[dict[str, Any]] = []
+    seen_hypothesis_ids: set[str] = set()
 
     for rank_row in ranking:
         hyp_id = str(rank_row.get("hypothesis_id", ""))
-        if not hyp_id or hyp_id == winner_id:
+        if not hyp_id or hyp_id == winner_id or hyp_id in seen_hypothesis_ids:
             continue
+        seen_hypothesis_ids.add(hyp_id)
         hyp = hypothesis_by_id.get(hyp_id, {})
         unresolved = sum(1 for c in hyp.get("claim_ledger", []) if c.get("verdict") == "unresolved")
         viability = _round(0.35 + 0.45 * float(hyp.get("final_confidence", hyp.get("confidence", 0.0))) + 0.04 * unresolved)
@@ -279,7 +281,12 @@ def _build_alternate_explanations(
                 "linked_hypothesis_id": None,
                 "source_type": "carryover_unresolved_items",
                 "rationale": "Unresolved carryover items indicate an alternate unresolved pathway.",
-                "driving_claim_ids": [str(row.get("mapped_current_claim_id")) for row in carryover_unresolved_items[:3]],
+                "driving_claim_ids": [
+                    str(row["mapped_current_claim_id"])
+                    for row in carryover_unresolved_items[:3]
+                    if row.get("mapped_current_claim_id") is not None
+                    and str(row["mapped_current_claim_id"]).strip()
+                ],
                 "triggered_by": ["carryover_unresolved_items", "unresolved_claims"],
                 "viability_score": _round(min(0.9, 0.38 + 0.06 * len(carryover_unresolved_items))),
                 "status": "viable",

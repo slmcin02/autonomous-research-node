@@ -16,7 +16,7 @@ def main() -> None:
                     "doc_id": "seed",
                     "title": "Seed Paper",
                     "text": "The treatment has measurable causal impact on the target outcome with evidence.",
-                    "metadata": {"domain": "general"},
+                    "metadata": {"domain": "general", "project_id": "demo"},
                 }
             ]
         )

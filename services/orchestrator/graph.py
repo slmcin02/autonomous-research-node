@@ -89,7 +89,16 @@ class OrchestratorGraph:
             bootstrap_limit=state.bootstrap_limit,
             explicit_run_ids=state.bootstrap_prior_run_ids or None,
         )
+        if state.continuation_source_run_id and not any(
+            snap.get("run_id") == state.continuation_source_run_id for snap in prior_snapshots
+        ):
+            raise ValueError("continuation_source_not_verified_for_project")
         state.prior_run_memory_snapshots = prior_snapshots
+        state.reused_artifacts = [
+            f"runs/{snap['run_id']}/cross_run_memory_snapshot.json"
+            for snap in prior_snapshots
+            if snap.get("run_id")
+        ]
         state.reused_prior_run_items = build_reused_prior_run_items(snapshots=prior_snapshots, current_query=state.user_query)
         state.carryover_unresolved_items = [
             {

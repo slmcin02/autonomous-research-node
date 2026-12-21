@@ -472,6 +472,26 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "review_packet": review_packet,
         "promotion_execution_report": promotion_execution_report,
     }
+    # The pre-write validator must see the *prospective* parent lineage.
+    # An empty placeholder registry makes valid continuations impossible,
+    # while simply disabling its integrity check would hide missing parents.
+    parent_run_lineage = (
+        [state.continuation_source_run_id]
+        if state.continuation_source_run_id
+        else list((state.reused_prior_run_items or {}).get("source_run_ids", []))
+    )
+    registry_preview_row = {
+        "run_id": state.run_id,
+        "project_id": state.project_id,
+        "query": state.user_query,
+        "lifecycle_state": final_lifecycle_state,
+        "mode_label": mode_capability_manifest.get("mode_label", "unknown"),
+        "promotion_decision": promotion_decision_report.get("decision"),
+        "review_status": review_packet.get("review_status"),
+        "resumability_status": resumability_report.get("resumability_status"),
+        "artifact_bundle_locations": dict(expected_artifact_paths),
+        "parent_run_lineage": list(parent_run_lineage),
+    }
     validate_or_raise(
         {
             "hypotheses": hypotheses_artifact,
@@ -548,7 +568,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
             "anti_self_confirmation_report": state.anti_self_confirmation_report,
             "adversarial_score_summary": state.adversarial_score_summary,
             "winner_survival_report": state.winner_survival_report,
-            "run_registry": {"run_id": state.run_id, "runs": []},
+            "run_registry": {"run_id": state.run_id, "runs": [registry_preview_row]},
             "lifecycle_transition_log": lifecycle_transition_log,
             "resumability_report": resumability_report,
             "review_queue": {"run_id": state.run_id, "items": []},
@@ -853,11 +873,7 @@ def run(state: RunState, artifacts_dir: str, tracer=None) -> RunState:
         "promotion_execution_status": promotion_execution_report.get("execution_status"),
         "promotion_constraint": ",".join(promotion_execution_report.get("constraints", [])) or None,
         "artifact_bundle_locations": dict(state.artifact_paths),
-        "parent_run_lineage": (
-            [state.continuation_source_run_id]
-            if state.continuation_source_run_id
-            else list((state.reused_prior_run_items or {}).get("source_run_ids", []))
-        ),
+        "parent_run_lineage": list(parent_run_lineage),
     }
     run_registry_payload = update_run_registry(artifacts_dir=artifacts_dir, run_row=run_registry_row)
     review_queue_payload = {

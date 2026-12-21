@@ -39,7 +39,7 @@ def main() -> int:
                     "doc_id": args.seed_doc_id,
                     "title": args.seed_title,
                     "text": args.seed_text,
-                    "metadata": {"domain": "general", "seeded_by": "scripts/run_research_cycle.py"},
+                    "metadata": {"domain": "general", "seeded_by": "scripts/run_research_cycle.py", "project_id": args.project_id},
                 }
             ]
         )

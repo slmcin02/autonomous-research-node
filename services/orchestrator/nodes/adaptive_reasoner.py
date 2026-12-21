@@ -58,6 +58,7 @@ def run(state: RunState, retrieval_client, tracer=None) -> RunState:
             round_index=round_index,
             stage="followup",
             run_id=state.run_id,
+            project_id=state.project_id,
             retrieval_client=retrieval_client,
             gaps=followup_gaps,
             evidence_items=evidence_items,
@@ -69,6 +70,7 @@ def run(state: RunState, retrieval_client, tracer=None) -> RunState:
             round_index=round_index,
             stage="challenger",
             run_id=state.run_id,
+            project_id=state.project_id,
             retrieval_client=retrieval_client,
             gaps=challenger_gaps,
             evidence_items=evidence_items,
@@ -189,6 +191,7 @@ def _run_targeted_stage(
     round_index: int,
     stage: str,
     run_id: str,
+    project_id: str | None,
     retrieval_client,
     gaps: list[dict[str, Any]],
     evidence_items: list[dict[str, Any]],
@@ -200,7 +203,7 @@ def _run_targeted_stage(
     ingestions: list[dict[str, Any]] = []
     for index, gap in enumerate(gaps, start=1):
         query = gap["suggested_followup_query"] if stage == "followup" else gap["suggested_challenger_query"]
-        hits = retrieval_client.query(query, limit=3)
+        hits = retrieval_client.query(query, limit=3, project_id=project_id)
         ranked_hits = sorted(rerank(query, hits), key=lambda packet: (-float(packet.score), packet.evidence_id))
         refs: list[dict[str, Any]] = []
         for rank, packet in enumerate(ranked_hits[:2], start=1):
