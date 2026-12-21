@@ -483,7 +483,7 @@ typing-inspection==0.4.2
     #   pydantic-settings
 tzdata==2026.1
     # via pandas
-urllib3==2.6.3
+urllib3==2.8.0
     # via
     #   lance-namespace-urllib3-client
     #   qdrant-client
