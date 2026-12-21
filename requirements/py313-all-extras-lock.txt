@@ -159,7 +159,7 @@ matplotlib==3.10.8
     # via causal-learn
 mdurl==0.1.2
     # via markdown-it-py
-mem0ai==1.0.10
+mem0ai==2.0.18
     # via autonomous-research-node (pyproject.toml)
 momentchi2==0.1.8
     # via causal-learn
