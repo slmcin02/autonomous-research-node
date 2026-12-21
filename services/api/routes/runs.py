@@ -11,7 +11,7 @@ from services.storage.provenance import new_run_id
 
 
 def _run_directory(run_id: str) -> Path | None:
-    if not re.fullmatch(r"run_[0-9a-f]{12}", run_id):
+    if not re.fullmatch(r"run_(?:[0-9a-f]{12}|[0-9a-f]{32})", run_id):
         return None
     base = (Path(get_settings().artifacts_dir) / "runs").resolve()
     path = base / run_id
