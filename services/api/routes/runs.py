@@ -3,16 +3,15 @@ import os
 import re
 import tempfile
 from pathlib import Path
-from uuid import uuid4
 
 from services.api.deps import orchestrator, run_store
 from services.config import get_settings
 from services.orchestrator.state import RunRequest, RunState
-from services.storage.provenance import stable_id
+from services.storage.provenance import new_run_id
 
 
 def _run_directory(run_id: str) -> Path | None:
-    if not re.fullmatch(r"run_[0-9a-f]{12}", run_id):
+    if not re.fullmatch(r"run_(?:[0-9a-f]{12}|[0-9a-f]{32})", run_id):
         return None
     base = (Path(get_settings().artifacts_dir) / "runs").resolve()
     path = base / run_id
@@ -52,7 +51,7 @@ def _persist_completed_run(state: dict) -> None:
 def create_run(req: RunRequest) -> dict:
     # A query is not an execution identity. Reusing a deterministic ID
     # overwrites previous artifacts and can create self-parenting lineage.
-    run_id = stable_id("run", f"{req.query}:{req.project_id or ''}:{uuid4().hex}")
+    run_id = new_run_id()
     continuation_source_run_id = req.continue_from_run_id or (req.prior_run_ids[0] if req.prior_run_ids else None)
     bootstrap_ids = list(dict.fromkeys(
         ([continuation_source_run_id] if continuation_source_run_id else []) + list(req.prior_run_ids)
