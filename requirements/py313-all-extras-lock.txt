@@ -432,7 +432,7 @@ tokenizers==0.22.2
     # via transformers
 tomli==2.4.1
     # via pytest
-torch==2.11.0
+torch==2.13.0
     # via sentence-transformers
 tqdm==4.67.3
     # via
