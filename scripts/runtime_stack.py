@@ -61,8 +61,14 @@ def _wait_for_health(base_url: str, timeout_seconds: int = 90) -> bool:
     return False
 
 
-def _fetch_runtime_diagnostics(base_url: str) -> dict:
-    with urllib.request.urlopen(f"{base_url.rstrip('/')}/diagnostics/runtime", timeout=10) as response:
+def _fetch_runtime_diagnostics(base_url: str, token: str = "") -> dict:
+    auth_token = token or os.getenv("ARN_API_TOKEN", "")
+    headers = {"Authorization": f"Bearer {auth_token}"} if auth_token else {}
+    request = urllib.request.Request(
+        f"{base_url.rstrip('/')}/diagnostics/runtime",
+        headers=headers,
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -134,9 +140,10 @@ def cmd_diagnostics(mode: str) -> int:
 
 def cmd_inspect(mode: str, json_only: bool = False) -> int:
     mode_env = _mode_env(mode)
-    base_url = mode_env.get("ARN_API_BASE_URL", "http://localhost:8000")
+    base_url = os.getenv("ARN_API_BASE_URL") or mode_env.get("ARN_API_BASE_URL", "http://localhost:8000")
+    token = os.getenv("ARN_API_TOKEN") or mode_env.get("ARN_API_TOKEN", "")
     try:
-        payload = _fetch_runtime_diagnostics(base_url)
+        payload = _fetch_runtime_diagnostics(base_url, token=token)
     except Exception as exc:
         print(f"failed to fetch runtime diagnostics from {base_url}: {exc}")
         return 1
