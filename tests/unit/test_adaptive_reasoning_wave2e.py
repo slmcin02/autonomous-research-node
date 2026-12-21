@@ -15,7 +15,7 @@ class _RetrievalClient:
     backend = "inmemory"
     retrieval_modes = {"vector": "fallback", "lexical": "fallback"}
 
-    def query(self, query: str, limit: int = 5):
+    def query(self, query: str, limit: int = 5, *, project_id=None):
         del limit
         query_lower = query.lower()
         if "contrary evidence" in query_lower:

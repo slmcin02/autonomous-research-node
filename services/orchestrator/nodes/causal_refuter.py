@@ -1,26 +1,26 @@
-from services.causal.dowhy_runner import estimate_effect
-from services.causal.econml_runner import estimate_heterogeneous_effect
 from services.orchestrator.state import RunState
 
 
 def run(state: RunState, duck_client, tracer=None) -> RunState:
+    """Do not emit fabricated causal effects when observations are missing.
+
+    The causal helper libraries have a synthetic demo-data fallback. This
+    orchestrator currently has no verified empirical dataset contract, so
+    automatic numerical causal estimation must remain closed until the
+    upstream source, variables, and identification assumptions are checked.
+    """
     for claim in state.candidate_claims:
         if claim.causal_status == "pending":
-            result = estimate_effect("treatment", "outcome")
-            hte = estimate_heterogeneous_effect()
-            claim.causal_status = "estimated"
-            state.causal_notes = str({"ate": result, "hte": hte})
-            duck_client.write_metric(state.run_id, "causal_estimate", result["estimate"])
-            duck_client.write_metric(state.run_id, "causal_hte_ate", hte["ate"])
+            claim.causal_status = "insufficient_data"
+            state.causal_notes = (
+                "No provenance-validated observations or identification "
+                "assumptions supplied; synthetic demo data were not used."
+            )
             if tracer is not None:
                 tracer.trace(
-                    "duckdb:write_metrics",
-                    {
-                        "run_id": state.run_id,
-                        "metrics": ["causal_estimate", "causal_hte_ate"],
-                        "ate_mode": result.get("mode", "unknown"),
-                        "hte_mode": hte.get("mode", "unknown"),
-                    },
+                    "causal:blocked_missing_dataset",
+                    {"run_id": state.run_id, "claim_id": claim.claim_id,
+                     "reason": "verified_observations_required"},
                 )
     state.node_progress.append("causal_refuter")
     return state

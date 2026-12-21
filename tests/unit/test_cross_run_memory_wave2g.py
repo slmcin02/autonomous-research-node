@@ -38,7 +38,8 @@ def _run(query: str, project_id: str, env: dict[str, str], bootstrap: str = "") 
     ]
     if bootstrap:
         cmd.extend(["--bootstrap-prior-run-ids", bootstrap, "--bootstrap-limit", "2"])
-    result = subprocess.run(cmd, check=True, capture_output=True, text=True, env=env)
+    result = subprocess.run(cmd, check=False, capture_output=True, text=True, env=env)
+    assert result.returncode == 0, result.stderr[-6000:]
     return json.loads(result.stdout)
 
 

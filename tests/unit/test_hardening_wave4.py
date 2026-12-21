@@ -105,7 +105,7 @@ def test_orchestrator_traces_storage_and_tool_interactions(tmp_path: Path):
         mode = "fallback"
         retrieval_modes = {"backend": "in_memory"}
 
-        def query(self, query, limit=5):
+        def query(self, query, limit=5, *, project_id=None):
             from services.orchestrator.state import EvidencePacket
 
             return [
@@ -119,7 +119,7 @@ def test_orchestrator_traces_storage_and_tool_interactions(tmp_path: Path):
                     score=1.0,
                     retrieval_mode="fallback",
                     timestamp_ingested="2026-01-01T00:00:00+00:00",
-                    metadata={},
+                    metadata={"project_id": project_id},
                 )
             ]
 
@@ -133,6 +133,9 @@ def test_orchestrator_traces_storage_and_tool_interactions(tmp_path: Path):
 
         def add_edge(self, src, rel, dst, provenance):
             return None
+
+        def search_related(self, entity):
+            return []
 
     class _Mem0:
         mode = "fallback"
@@ -150,6 +153,9 @@ def test_orchestrator_traces_storage_and_tool_interactions(tmp_path: Path):
     event_names = [e[0] for e in tracer.events]
     assert "retrieval:query" in event_names
     assert "graph:add_edge" in event_names
-    assert "duckdb:write_metrics" in event_names
+    # Without validated observations the causal stage must abstain;
+    # it must never report effects computed from demo-only synthetic data.
+    assert "causal:blocked_missing_dataset" in event_names
+    assert "duckdb:write_metrics" not in event_names
     assert "tool:run_bounded" in event_names
     assert "storage:archive_write" in event_names

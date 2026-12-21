@@ -50,8 +50,8 @@ evolution = [
   "openai>=1.0.0",
 ]
 
-[tool.setuptools]
-packages = ["services"]
+[tool.setuptools.packages.find]
+include = ["services", "services.*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
