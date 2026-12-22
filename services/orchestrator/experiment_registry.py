@@ -124,16 +124,20 @@ def _cross_domain_synthesis(claim: dict[str, Any]) -> dict[str, Any]:
     causal_signal = bool(claim.get("causal_signal_present", False))
     benchmark_signal = bool(claim.get("benchmark_signal_present", False))
 
-    domains_used = sorted(
-        {
-            "literature_findings",
-            "retrieval_evidence",
-            "adversarial_objections",
-            *(("causal_lane_output",) if causal_signal else ()),
-            *(("benchmark_or_experiments",) if benchmark_signal else ()),
-            *(("graph_provenance_connections",) if bool(claim.get("graph_signal_present", support_refs)) else ()),
-        }
-    )
+    domains_set: set[str] = set()
+    if support_refs or contradiction_refs:
+        domains_set.add("retrieval_evidence")
+    if bool(claim.get("literature_signal_present", bool(support_refs))):
+        domains_set.add("literature_findings")
+    if contradiction_refs or bool(claim.get("adversarial_signal_present", False)):
+        domains_set.add("adversarial_objections")
+    if causal_signal:
+        domains_set.add("causal_lane_output")
+    if benchmark_signal:
+        domains_set.add("benchmark_or_experiments")
+    if bool(claim.get("graph_signal_present", False)):
+        domains_set.add("graph_provenance_connections")
+    domains_used = sorted(domains_set)
     convergence_signals: list[str] = []
     if support_refs:
         convergence_signals.append(f"retrieval_support_refs={len(support_refs)}")

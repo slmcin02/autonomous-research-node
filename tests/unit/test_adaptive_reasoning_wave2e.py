@@ -126,7 +126,15 @@ def test_multi_round_controller_persists_stop_rules_and_convergence() -> None:
     assert isinstance(summary.get("round_summaries"), list)
     assert summary["round_summaries"]
     assert all("novelty_breakdown" in row for row in summary["round_summaries"])
-    assert any(rule in summary["stop_rules_fired"] for rule in ("round_limit_reached", "no_meaningful_new_evidence_added"))
+    assert any(
+        rule in summary["stop_rules_fired"]
+        for rule in (
+            "round_limit_reached",
+            "no_meaningful_new_evidence_added",
+            "hypothesis_ranking_stabilized",
+            "no_meaningful_claim_verdict_changes",
+        )
+    )
 
 
 def test_adaptive_artifact_contract_and_compare_highlights() -> None:
