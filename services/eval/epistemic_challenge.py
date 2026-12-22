@@ -73,6 +73,8 @@ def _evaluate_fixture(fixture: dict[str, Any]) -> dict[str, Any]:
                 "claim_ledger": ledger,
                 "adjudication": adjudication,
                 "base_confidence": base_conf,
+                "heuristic_priority_score": final_conf,
+                "calibrated_probability": None,
                 "final_confidence": final_conf,
                 "confidence_sanity": sanity,
                 "evidence_ids": list(hypothesis["evidence_ids"]),
